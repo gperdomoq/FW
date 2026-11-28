@@ -1,0 +1,12 @@
+node_modules/
+.next/
+.git/
+.env.local
+.env*.local
+*.log
+coverage/
+.nyc_output/
+dist/
+cypress/screenshots/
+cypress/videos/
+README.md
