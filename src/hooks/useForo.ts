@@ -1,24 +1,36 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-import { getTemasForo, type TemaForo } from "@/lib/storage";
+import { useEffect, useState } from "react";
+import { getTemas, type TemaForo } from "@/services/foro";
 
-function subscribe(notify: () => void) {
-  window.addEventListener("convive:foro", notify);
-  window.addEventListener("storage", notify);
-  return () => {
-    window.removeEventListener("convive:foro", notify);
-    window.removeEventListener("storage", notify);
-  };
-}
+export function useForo(): { temas: TemaForo[]; loading: boolean; error: boolean } {
+  const [temas, setTemas] = useState<TemaForo[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
-// El foro es contenido público (no depende de la sesión).
-export function useForo(): { temas: TemaForo[]; loading: boolean } {
-  const snapshot = useSyncExternalStore(
-    subscribe,
-    () => JSON.stringify(getTemasForo()),
-    () => "null",
-  );
-  if (snapshot === "null") return { temas: [], loading: true };
-  return { temas: JSON.parse(snapshot) as TemaForo[], loading: false };
+  useEffect(() => {
+    let activo = true;
+    const cargar = () => {
+      getTemas()
+        .then((datos) => {
+          if (!activo) return;
+          setTemas(datos);
+          setError(false);
+        })
+        .catch(() => {
+          if (activo) setError(true);
+        })
+        .finally(() => {
+          if (activo) setLoading(false);
+        });
+    };
+    cargar();
+    window.addEventListener("convive:foro", cargar);
+    return () => {
+      activo = false;
+      window.removeEventListener("convive:foro", cargar);
+    };
+  }, []);
+
+  return { temas, loading, error };
 }

@@ -31,7 +31,7 @@ export default function GuardadosPage() {
           <p className="mt-2">{a.localidad} · {a.direccion}</p>
           <p>{precioCOP(a.precio, locale)} · {t("bedrooms", {count: a.habitaciones})}</p>
           <p className="mt-2">{rating.average !== null ? t("reviewCount", {rating: rating.average.toFixed(1), count: rating.count}) : t("noRating")}</p>
-          <GuardarApartamento id={a.id} />
+          <GuardarApartamento id={a.id} saved={ids.includes(a.id)} />
         </li>;
       })}</ul>
       <ComparacionesGuardadas />

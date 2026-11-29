@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { useZonas } from "@/hooks/useZonas";
+import { useZonasVivienda as useZonas } from "@/hooks/useApartamentos";
 import { normalizar } from "@/lib/vivienda";
 import TablaZonas from "@/components/TablaZonas";
 import GuardarComparacion from "@/components/GuardarComparacion";

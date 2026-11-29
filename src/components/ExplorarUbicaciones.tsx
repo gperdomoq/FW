@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import Link from "next/link";
+import { useFavoritos } from "@/hooks/useFavoritos";
 import GuardarApartamento from "@/components/GuardarApartamento";
 import { useTranslations } from "next-intl";
 import type { Zona } from "@/services/zonas";
@@ -14,6 +15,7 @@ import TarjetaZona from "@/components/TarjetaZona";
 import { useConvenienciaZonas } from "@/hooks/useConvenienciaZonas";
 
 export default function ExplorarUbicaciones({ zonas, locale, search }: { zonas: Zona[]; locale: string; search: string }) {
+  const favoritos = useFavoritos();
   const t = useTranslations("Housing");
   const { apartamentos } = useApartamentos();
   const { opiniones } = useOpiniones();
@@ -50,7 +52,7 @@ export default function ExplorarUbicaciones({ zonas, locale, search }: { zonas: 
         <Link href={`/${locale}/apartamentos/${a.id}`} className="text-xl font-semibold text-forest hover:underline">{nombreApartamento(a, t)}</Link>
         <p>{a.localidad} · {a.direccion?.replace(/^Sector /, t("addressPrefix"))}</p><p>{precioCOP(a.precio, locale)} · {t("bedrooms", {count: a.habitaciones})}</p>
         <p className="mt-2 font-medium">{ratings[a.id] ? `★ ${ratings[a.id]}` : t("noRating")}</p>
-        <GuardarApartamento id={a.id} />
+        <GuardarApartamento id={a.id} saved={favoritos.includes(a.id)} />
       </li>)}</ul>}
     </section>
     

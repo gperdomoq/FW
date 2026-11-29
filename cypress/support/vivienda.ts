@@ -12,7 +12,7 @@ export function iniciarVivienda() {
     win.localStorage.setItem("convive:users",JSON.stringify([usuarioVivienda]));
     win.localStorage.setItem("convive_token",token);
   }});
-  cy.get("[data-cy=apartment-form]").should("be.visible");
+  cy.contains("a", "Publicar apartamento").should("be.visible");
   cy.get("[data-cy=apartment-card]").should("have.length",20);
 }
 export function publicarVivienda() {

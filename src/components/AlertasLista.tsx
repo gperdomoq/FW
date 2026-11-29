@@ -4,8 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useAuth } from "@/lib/auth-context";
-import { crearAlertaDeEjemplo } from "@/lib/alertas";
-import { actualizarAlerta, eliminarAlerta, getAlertas, type Alerta } from "@/lib/storage";
+import { actualizarAlerta, eliminarAlerta, getAlertas, type Alerta } from "@/services/alertas";
 import { getZonas, type Zona } from "@/services/zonas";
 import { ConfirmarDialogo } from "./ConfirmarDialogo";
 
@@ -19,13 +18,16 @@ export default function AlertasLista({ mensaje }: { mensaje?: string | null }) {
   const [cargandoDatos, setCargandoDatos] = useState(true);
   const [errorCarga, setErrorCarga] = useState(false);
   const [aEliminar, setAEliminar] = useState<Alerta | null>(null);
+  // true si no se pudo pausar, activar o eliminar una alerta
+  const [errorAccion, setErrorAccion] = useState(false);
 
   useEffect(() => {
     if (!user) return;
-    getZonas().then((data) => {
-              setZonas(data);
-              setAlertas(getAlertas(user.id));
-              setErrorCarga(false);
+    Promise.all([getZonas(), getAlertas()])
+      .then(([zonasData, alertasData]) => {
+        setZonas(zonasData);
+        setAlertas(alertasData);
+        setErrorCarga(false);
       })
       .catch(() => setErrorCarga(true))
       .finally(() => setCargandoDatos(false));
@@ -48,29 +50,27 @@ export default function AlertasLista({ mensaje }: { mensaje?: string | null }) {
     return zonas.find((z) => z.id === zonaId)?.nombre ?? zonaId;
   }
 
-  function alternarActiva(alerta: Alerta) {
-    actualizarAlerta(user!.id, alerta.id, { activa: !alerta.activa });
-    setAlertas(getAlertas(user!.id));
+  // pausar o activar, se guarda en el back y se muestra lo que respondió
+  async function alternarActiva(alerta: Alerta) {
+    try {
+      const actualizada = await actualizarAlerta(alerta.id, { activa: !alerta.activa });
+      setAlertas((actuales) => actuales.map((a) => (a.id === actualizada.id ? actualizada : a)));
+    } catch {
+      setErrorAccion(true);
+    }
   }
 
-  async function cargarEjemplo() {
-    await crearAlertaDeEjemplo(user!.id);
-    setAlertas(getAlertas(user!.id));
-  }
-
-  function handleEliminar() {
+  async function handleEliminar() {
     if (!aEliminar) return;
-    eliminarAlerta(user!.id, aEliminar.id);
-    setAlertas(getAlertas(user!.id));
+    const id = aEliminar.id;
     setAEliminar(null);
+    try {
+      await eliminarAlerta(id);
+      setAlertas((actuales) => actuales.filter((a) => a.id !== id));
+    } catch {
+      setErrorAccion(true);
+    }
   }
-
-  const dateFormatter = new Intl.DateTimeFormat(locale, {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 
   return (
     <div className="px-8 py-10">
@@ -95,20 +95,15 @@ export default function AlertasLista({ mensaje }: { mensaje?: string | null }) {
       {!cargandoDatos && errorCarga && (
         <p role="alert" className="mt-6 text-red-700">{t("errorCarga")}</p>
       )}
+      {errorAccion && (
+        <p role="alert" className="mt-4 text-red-700" data-cy="error-accion-alerta">{t("form.errors.submit")}</p>
+      )}
 
       {!cargandoDatos && !errorCarga && alertas.length === 0 && (
         <div className="mt-8">
           <p className="text-brown/70" data-cy="alertas-vacio">
             {t("empty")}
           </p>
-          <button
-            type="button"
-            onClick={cargarEjemplo}
-            className="mt-3 text-sm font-medium text-forest underline"
-            data-cy="btn-cargar-ejemplo"
-          >
-            {t("cargarEjemplo")}
-          </button>
         </div>
       )}
 
@@ -130,11 +125,6 @@ export default function AlertasLista({ mensaje }: { mensaje?: string | null }) {
                     condicion: alerta.condicion,
                     umbral: alerta.umbral,
                   })}
-                </p>
-                <p className="text-xs text-brown/40">
-                  {alerta.ultimoDisparo
-                    ? t("disparadaEl", { fecha: dateFormatter.format(new Date(alerta.ultimoDisparo)) })
-                    : t("sinRevisar")}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">

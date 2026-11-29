@@ -1,105 +1,138 @@
-import { revisarAlertas } from "@/lib/alertas";
+import { actualizarAlerta, crearAlerta, eliminarAlerta, getAlerta, getAlertas } from "@/services/alertas";
+import {
+  getNotificaciones,
+  getPreferenciasNotificacion,
+  guardarPreferenciasNotificacion,
+  marcarNotificacionLeida,
+  marcarTodasLasNotificacionesLeidas,
+} from "@/services/notificaciones";
+import { estadoApiMock, sembrarAlerta, sembrarNotificacion } from "@/test-utils/api-mock";
 import * as store from "@/lib/storage";
+
+// Estas pruebas revisan rutas, cuerpos y formato de las respuestas con el back.
 
 function seedUsuarioLogueado() {
   const user = store.createUser({ name: "Ana Torres", email: "ana@example.com", password: "claveSegura123" });
   store.setSessionUserId(user.id);
-  store.getAlertas(user.id).forEach((a) => store.eliminarAlerta(user.id, a.id));
-  store.getNotificaciones(user.id).forEach((n) => store.eliminarNotificacion(user.id, n.id));
   return user;
 }
 
-describe("HU36 — Recibir notificación en plataforma", () => {
-  it("caso exitoso: genera una notificación cuando la condición ya se cumple", async () => {
+describe("HU32 a HU35 — Servicio de alertas", () => {
+  it("caso exitoso: crea una alerta mandando la zona como número y la devuelve con ids de texto", async () => {
     const usuario = seedUsuarioLogueado();
-    store.crearAlerta({ userId: usuario.id, zonaId: "1", indicador: "seguridad", condicion: "mayorQue", umbral: 50 });
 
-    const resultado = await revisarAlertas(usuario.id);
+    const alerta = await crearAlerta({ zonaId: "1", indicador: "seguridad", condicion: "mayorQue", umbral: 50 });
 
-    expect(resultado.disparadas).toBe(1);
-    const notificaciones = store.getNotificaciones(usuario.id);
-    expect(notificaciones).toHaveLength(1);
-    expect(notificaciones[0].zonaId).toBe("1");
+    expect(alerta).toMatchObject({ zonaId: "1", indicador: "seguridad", umbral: 50, activa: true });
+    expect(typeof alerta.id).toBe("string");
+    expect(estadoApiMock.alertasDe(usuario.id)[0].zonaId).toBe(1);
   });
 
-  it("caso que falla: no genera notificación si la condición no se cumple", async () => {
-    const usuario = seedUsuarioLogueado();
-    store.crearAlerta({ userId: usuario.id, zonaId: "1", indicador: "seguridad", condicion: "mayorQue", umbral: 90 });
+  it("caso que falla: el back rechaza un umbral fuera de 0 a 100", async () => {
+    seedUsuarioLogueado();
 
-    const resultado = await revisarAlertas(usuario.id);
-
-    expect(resultado.disparadas).toBe(0);
-    expect(store.getNotificaciones(usuario.id)).toHaveLength(0);
+    await expect(
+      crearAlerta({ zonaId: "1", indicador: "seguridad", condicion: "mayorQue", umbral: 900000 }),
+    ).rejects.toMatchObject({ status: 400 });
   });
 
-  it("caso que falla: una alerta pausada no se revisa", async () => {
+  it("caso que falla: el back rechaza una zona que no existe", async () => {
+    seedUsuarioLogueado();
+
+    await expect(
+      crearAlerta({ zonaId: "999", indicador: "seguridad", condicion: "mayorQue", umbral: 50 }),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("caso exitoso: lista solo las alertas de la persona", async () => {
     const usuario = seedUsuarioLogueado();
-    const alerta = store.crearAlerta({
-      userId: usuario.id,
-      zonaId: "1",
-      indicador: "seguridad",
-      condicion: "mayorQue",
-      umbral: 50,
-    });
-    store.actualizarAlerta(usuario.id, alerta.id, { activa: false });
+    sembrarAlerta(usuario.id);
+    sembrarAlerta("otra-persona");
 
-    const resultado = await revisarAlertas(usuario.id);
+    expect(await getAlertas()).toHaveLength(1);
+  });
 
-    expect(resultado.disparadas).toBe(0);
-    expect(store.getNotificaciones(usuario.id)).toHaveLength(0);
+  it("caso exitoso: getAlerta devuelve null si no existe o es de otra persona", async () => {
+    const usuario = seedUsuarioLogueado();
+    const propia = sembrarAlerta(usuario.id);
+    const ajena = sembrarAlerta("otra-persona");
+
+    expect(await getAlerta(String(propia.id))).not.toBeNull();
+    expect(await getAlerta(String(ajena.id))).toBeNull();
+    expect(await getAlerta("no-es-un-numero")).toBeNull();
+  });
+
+  it("caso exitoso: actualiza y elimina una alerta", async () => {
+    const usuario = seedUsuarioLogueado();
+    const alerta = sembrarAlerta(usuario.id);
+
+    const actualizada = await actualizarAlerta(String(alerta.id), { umbral: 80, activa: false });
+    expect(actualizada).toMatchObject({ umbral: 80, activa: false });
+
+    await eliminarAlerta(String(alerta.id));
+    expect(estadoApiMock.alertasDe(usuario.id)).toHaveLength(0);
+  });
+
+  it("caso que falla: sin sesión iniciada el back responde 401", async () => {
+    // hay token, pero la sesión del back falso no existe
+    await expect(getAlertas()).rejects.toMatchObject({ status: 401 });
   });
 });
 
-describe("HU37 — Recibir notificación por correo", () => {
-  it("caso exitoso: con el correo activado se simula el envío al cumplirse la alerta", async () => {
+describe("HU36 y HU37 — Servicio de notificaciones", () => {
+  it("caso exitoso: separa las notificaciones de la plataforma de las del correo", async () => {
     const usuario = seedUsuarioLogueado();
-    store.guardarPreferenciasNotificacion(usuario.id, { enPlataforma: true, correo: true });
-    store.crearAlerta({ userId: usuario.id, zonaId: "1", indicador: "seguridad", condicion: "mayorQue", umbral: 50 });
+    sembrarNotificacion(usuario.id, { canal: "plataforma" });
+    sembrarNotificacion(usuario.id, { canal: "correo" });
 
-    await revisarAlertas(usuario.id);
-
-    const correos = store.getCorreosSimulados(usuario.id);
-    expect(correos).toHaveLength(1);
-    expect(correos[0].asunto).toContain("Chapinero");
+    expect(await getNotificaciones("plataforma")).toHaveLength(1);
+    expect(await getNotificaciones("correo")).toHaveLength(1);
+    expect(await getNotificaciones()).toHaveLength(2);
   });
 
-  it("caso que falla: con el correo desactivado no se simula ningún envío", async () => {
+  it("caso exitoso: devuelve la zona como texto y la deja sin definir si la notificación no la trae", async () => {
     const usuario = seedUsuarioLogueado();
-    store.guardarPreferenciasNotificacion(usuario.id, { enPlataforma: true, correo: false });
-    store.crearAlerta({ userId: usuario.id, zonaId: "1", indicador: "seguridad", condicion: "mayorQue", umbral: 50 });
+    sembrarNotificacion(usuario.id, { zonaId: 3 });
+    sembrarNotificacion(usuario.id, { zonaId: null });
 
-    await revisarAlertas(usuario.id);
+    const [sinZona, conZona] = await getNotificaciones();
 
-    expect(store.getCorreosSimulados(usuario.id)).toHaveLength(0);
+    expect(conZona.zonaId).toBe("3");
+    expect(sinZona.zonaId).toBeUndefined();
+  });
+
+  it("caso exitoso: marca una y luego todas como leídas", async () => {
+    const usuario = seedUsuarioLogueado();
+    const primera = sembrarNotificacion(usuario.id);
+    sembrarNotificacion(usuario.id);
+
+    await marcarNotificacionLeida(String(primera.id));
+    expect(estadoApiMock.notificacionesDe(usuario.id).filter((n) => n.leida)).toHaveLength(1);
+
+    await marcarTodasLasNotificacionesLeidas();
+    expect(estadoApiMock.notificacionesDe(usuario.id).every((n) => n.leida)).toBe(true);
+  });
+
+  it("caso que falla: no se puede marcar la notificación de otra persona", async () => {
+    seedUsuarioLogueado();
+    const ajena = sembrarNotificacion("otra-persona");
+
+    await expect(marcarNotificacionLeida(String(ajena.id))).rejects.toMatchObject({ status: 404 });
   });
 });
 
 describe("HU38 — Configurar preferencias de notificación", () => {
-  it("caso exitoso: por defecto llegan avisos en plataforma y por correo", () => {
-    const usuario = seedUsuarioLogueado();
-    expect(store.getPreferenciasNotificacion(usuario.id)).toEqual({ enPlataforma: true, correo: true });
+  it("caso exitoso: por defecto llegan avisos en plataforma y por correo", async () => {
+    seedUsuarioLogueado();
+    expect(await getPreferenciasNotificacion()).toEqual({ enPlataforma: true, correo: true });
   });
 
-  it("caso exitoso: desactivar la plataforma respeta el correo y viceversa", async () => {
+  it("caso exitoso: desactivar un canal se guarda en el back", async () => {
     const usuario = seedUsuarioLogueado();
-    store.guardarPreferenciasNotificacion(usuario.id, { enPlataforma: false, correo: true });
-    store.crearAlerta({ userId: usuario.id, zonaId: "1", indicador: "seguridad", condicion: "mayorQue", umbral: 50 });
 
-    await revisarAlertas(usuario.id);
+    const guardadas = await guardarPreferenciasNotificacion({ enPlataforma: false, correo: true });
 
-    expect(store.getNotificaciones(usuario.id)).toHaveLength(0);
-    expect(store.getCorreosSimulados(usuario.id)).toHaveLength(1);
-  });
-
-  it("caso que falla: con ambos canales apagados la alerta se revisa pero no avisa por ningún medio", async () => {
-    const usuario = seedUsuarioLogueado();
-    store.guardarPreferenciasNotificacion(usuario.id, { enPlataforma: false, correo: false });
-    store.crearAlerta({ userId: usuario.id, zonaId: "1", indicador: "seguridad", condicion: "mayorQue", umbral: 50 });
-
-    const resultado = await revisarAlertas(usuario.id);
-
-    expect(resultado.disparadas).toBe(1); // la condición sí se cumplió...
-    expect(store.getNotificaciones(usuario.id)).toHaveLength(0); // ...pero no avisó por ningún canal
-    expect(store.getCorreosSimulados(usuario.id)).toHaveLength(0);
+    expect(guardadas).toEqual({ enPlataforma: false, correo: true });
+    expect(estadoApiMock.preferenciasNotifDe(usuario.id)).toMatchObject({ enPlataforma: false, correo: true });
   });
 });

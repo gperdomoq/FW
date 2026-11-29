@@ -1,6 +1,4 @@
-// Pruebas unitarias de R04 — Gestión de localidades/zonas (HU16 a HU19).
-// Mismo formato que las de Carolina: render de test-utils, data-cy como testId
-// y los textos reales de es.json.
+// Pruebas unitarias de R04 - Gestión de localidades/zonas (HU16 a HU19).
 import userEvent from "@testing-library/user-event";
 import { render, screen, waitFor } from "@/test-utils/render";
 import { mockPush } from "@/test-utils/navigation";
@@ -10,7 +8,7 @@ import AccionesZona from "../AccionesZona";
 import { createZona, getZonas, updateZona, type Zona } from "@/services/zonas";
 import { MINIMOS_VACIOS, type CriteriosBusquedaZonas } from "@/lib/busquedaZonas";
 
-// Leaflet no funciona en jsdom: se reemplaza el mapa por un div sencillo.
+
 jest.mock("@/components/MapaUbicaciones", () => ({
   __esModule: true,
   default: () => <div data-cy="mapa-falso" />,
@@ -63,12 +61,13 @@ describe("HU16 — Listar zonas", () => {
     expect(screen.getByRole("link", { name: "Chapinero" })).toBeInTheDocument();
   });
 
-  it("caso exitoso: una zona creada aparece en el listado", async () => {
-    await createZona(ZONA_NUEVA);
-    render(<ListaZonas locale="es" criterios={CRITERIOS_VACIOS} />);
+  it("caso exitoso: filtrar por localidad pide al back solo las zonas de esa localidad", async () => {
+    render(<ListaZonas locale="es" criterios={{ ...CRITERIOS_VACIOS, localidad: "Chapinero" }} />);
 
-    expect(await screen.findByRole("link", { name: "Ciudad Salitre" })).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: "Ver en mapa" })).toHaveLength(21);
+    expect(await screen.findByRole("link", { name: "Chapinero" })).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Ver en mapa" }).length).toBeLessThan(20);
+    const urls = (global.fetch as jest.Mock).mock.calls.map((c) => String(c[0]));
+    expect(urls.some((u) => u.includes("/zonas?") && u.includes("localidad=Chapinero"))).toBe(true);
   });
 
   it("caso que falla: una búsqueda sin coincidencias muestra el mensaje de vacío", async () => {
@@ -77,8 +76,8 @@ describe("HU16 — Listar zonas", () => {
     expect(await screen.findByTestId("zonas-vacio")).toHaveTextContent("No encontramos zonas con esa búsqueda.");
     expect(screen.queryByRole("link", { name: "Ver en mapa" })).not.toBeInTheDocument();
   });
-  it("caso que falla: si las zonas guardadas están dañadas muestra el error de carga", async () => {
-    window.localStorage.setItem("convive:zonas", "{dañado");
+  it("caso que falla: si el back no responde muestra el error de carga", async () => {
+    (global.fetch as jest.Mock).mockRejectedValueOnce(new Error("sin conexión"));
     render(<ListaZonas locale="es" criterios={CRITERIOS_VACIOS} />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("No se pudieron cargar las zonas.");

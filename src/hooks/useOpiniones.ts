@@ -1,5 +1,5 @@
 "use client";
-import { getOpiniones, getZonaOpiniones } from "@/lib/storage";
+import { getOpiniones, getZonaOpiniones } from "@/services/vivienda";
 import { useDatosVivienda } from "./useDatosVivienda";
 export function useOpiniones() {
   const { data, ...state } = useDatosVivienda(getOpiniones);

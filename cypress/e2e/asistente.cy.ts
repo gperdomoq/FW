@@ -68,6 +68,19 @@ describe("HU15 — Consultar historial de conversaciones con el asistente", () =
     cy.get("[data-cy=item-conversacion]").should("have.length", 2);
   });
 
+
+  it("caso exitoso: las conversaciones se conservan al recargar la página", () => {
+    cy.get("[data-cy=input-asistente]").type("busco algo tranquilo y economico");
+    cy.get("[data-cy=btn-enviar-mensaje]").click();
+    cy.contains("coincidencia", { timeout: 5000 });
+
+    cy.reload();
+
+    cy.get("[data-cy=item-conversacion]").should("have.length", 1);
+    cy.contains("coincidencia", { timeout: 5000 });
+  });
+
+
   it("caso que falla: sin conversaciones previas se muestra el mensaje de vacío", () => {
     cy.get("[data-cy=asistente-sin-conversaciones]").should("be.visible");
     cy.get("[data-cy=item-conversacion]").should("not.exist");

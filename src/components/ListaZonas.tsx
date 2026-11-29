@@ -1,19 +1,19 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useZonas } from "@/hooks/useZonas";
+import { useBusquedaZonas } from "@/hooks/useBusquedaZonas";
 import ExplorarUbicaciones from "@/components/ExplorarUbicaciones";
-import { filtrarZonas, ordenarZonas, type CriteriosBusquedaZonas } from "@/lib/busquedaZonas";
+import { ordenarZonas, type CriteriosBusquedaZonas } from "@/lib/busquedaZonas";
 
 type Props = {
   locale: string;
   criterios: CriteriosBusquedaZonas;
 };
 
-// Lista de zonas en el cliente: así lee las zonas guardadas en localStorage.
+// Lista de zonas que cumplen la búsqueda (R06). El back las filtra; el orden se aplica aquí.
 export default function ListaZonas({ locale, criterios }: Props) {
   const t = useTranslations("Zonas");
-  const { zonas, loading, error } = useZonas();
+  const { zonas, loading, error } = useBusquedaZonas(criterios);
 
   if (loading) {
     return <p role="status" className="mt-6">{t("cargando")}</p>;
@@ -22,7 +22,7 @@ export default function ListaZonas({ locale, criterios }: Props) {
     return <p role="alert" className="mt-6 text-red-700">{t("errorCarga")}</p>;
   }
 
-  const filtradas = ordenarZonas(filtrarZonas(zonas, criterios), criterios.orden);
+  const filtradas = ordenarZonas(zonas, criterios.orden);
 
   return (
     <>

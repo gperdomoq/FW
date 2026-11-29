@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import NuevoTemaForm, { type NuevoTemaData } from "@/components/NuevoTemaForm";
 import { useAuth } from "@/lib/auth-context";
-import { crearTemaForo } from "@/lib/storage";
+import { crearTema } from "@/services/foro";
 import { getZonas, type Zona } from "@/services/zonas";
 
 export default function NuevoTemaPage() {
@@ -38,14 +38,10 @@ export default function NuevoTemaPage() {
   const zonaInicial = searchParams.get("zonaId") ?? "";
 
   async function publicar(data: NuevoTemaData) {
-    const zona = zonas.find((z) => z.id === data.zonaId);
-    const tema = crearTemaForo({
-      userId: user!.id,
-      autor: user!.name,
-      zonaId: zona?.id,
-      zonaNombre: zona?.nombre,
+    const tema = await crearTema({
       titulo: data.titulo.trim(),
       contenido: data.contenido.trim(),
+      zonaId: data.zonaId || undefined,
     });
     router.push(`/${locale}/foro/${tema.id}`);
   }

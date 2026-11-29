@@ -1,3 +1,5 @@
+import { simularApiVivienda } from "@/test-utils/api-vivienda";
+beforeEach(() => simularApiVivienda(() => ""));
 import { render, screen } from "@testing-library/react";
 import Page from "./page";
 import { saveApartamento } from "@/lib/storage";
@@ -22,7 +24,7 @@ describe("HU45 — Ver detalle de apartamento", () => {
     localStorage.setItem("convive:zonas", JSON.stringify([{ id:"nueva", nombre:"Galerías nueva", localidad:"Teusaquillo", lat:4.65, lng:-74.08 }]));
     const a = saveApartamento({ownerId:"owner", zonaId:"nueva", nombre:"Galerías", localidad:"Teusaquillo", direccion:"Calle 53", precio:1000000, habitaciones:2, area:50, descripcion:"Parques"});
     mockId = a.id; render(<Page />);
-    expect(await screen.findByRole("link", {name:/zona/i})).toHaveAttribute("href", "/es/zonas/nueva#opiniones-zona");
+    expect(await screen.findByRole("link", {name:/zona/i})).toHaveAttribute("href", "/es/zonas/nueva?origen=vivienda#opiniones-zona");
     expect(screen.getByTestId("map-coords")).toHaveTextContent("4.65,-74.08");
   });
   it("permite consultar opiniones públicas sin sesión", async () => {

@@ -1,39 +1,49 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/lib/auth-context";
 import {
-  DEFAULT_PREFERENCIAS_NOTIFICACION,
   getPreferenciasNotificacion,
   guardarPreferenciasNotificacion,
+  PREFERENCIAS_NOTIFICACION_POR_DEFECTO,
   type PreferenciasNotificacion as Prefs,
-} from "@/lib/storage";
-
-function subscribe(notify: () => void) {
-  window.addEventListener("convive:preferenciasNotificacion", notify);
-  window.addEventListener("storage", notify);
-  return () => {
-    window.removeEventListener("convive:preferenciasNotificacion", notify);
-    window.removeEventListener("storage", notify);
-  };
-}
+} from "@/services/notificaciones";
 
 // Elegir por qué canal enterarse de las alertas
 export default function PreferenciasNotificacion() {
   const t = useTranslations("Notificaciones");
   const { user } = useAuth();
+  const userId = user?.id;
 
-  const snapshot = useSyncExternalStore(
-    subscribe,
-    () => (user ? JSON.stringify(getPreferenciasNotificacion(user.id)) : "null"),
-    () => "null",
-  );
-  const prefs: Prefs = snapshot === "null" ? DEFAULT_PREFERENCIAS_NOTIFICACION : JSON.parse(snapshot);
+  const [prefs, setPrefs] = useState<Prefs>(PREFERENCIAS_NOTIFICACION_POR_DEFECTO);
+  const [errorGuardar, setErrorGuardar] = useState(false);
 
-  function actualizar(cambios: Partial<Prefs>) {
-    if (!user) return;
-    guardarPreferenciasNotificacion(user.id, { ...prefs, ...cambios });
+  useEffect(() => {
+    if (!userId) return;
+    let activo = true;
+    getPreferenciasNotificacion()
+      .then((datos) => {
+        if (activo) setPrefs(datos);
+      })
+      .catch(() => {
+        // si no cargan, se muestran las de por defecto
+      });
+    return () => {
+      activo = false;
+    };
+  }, [userId]);
+
+  async function actualizar(cambios: Partial<Prefs>) {
+    const nuevas = { ...prefs, ...cambios };
+    setPrefs(nuevas);
+    setErrorGuardar(false);
+    try {
+      setPrefs(await guardarPreferenciasNotificacion(nuevas));
+    } catch {
+      setPrefs(prefs);
+      setErrorGuardar(true);
+    }
   }
 
   if (!user) return null;
@@ -59,6 +69,11 @@ export default function PreferenciasNotificacion() {
         />
         {t("preferenciaCorreo")}
       </label>
+      {errorGuardar && (
+        <p role="alert" className="mt-3 text-sm text-red-700" data-cy="error-pref-notif">
+          {t("errorPreferencias")}
+        </p>
+      )}
     </div>
   );
 }

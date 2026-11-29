@@ -3,7 +3,7 @@ import { configure } from "@testing-library/react";
 import { mockPush, mockReplace, mockBack } from "./src/test-utils/navigation";
 import * as mockNextIntl from "./src/test-utils/next-intl-mock";
 import mockLucideReactIcons from "./src/test-utils/lucide-react-mock";
-import { responderComoElBack } from "./src/test-utils/api-mock";
+import { reiniciarApiMock, responderComoElBack } from "./src/test-utils/api-mock";
 // algunos tests llenan formularios largos
 jest.setTimeout(20000);
 configure({ testIdAttribute: "data-cy" });
@@ -30,6 +30,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  reiniciarApiMock();
   mockPush.mockClear();
   mockReplace.mockClear();
   mockBack.mockClear();

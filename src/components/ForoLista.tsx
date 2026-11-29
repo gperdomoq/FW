@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useForo } from "@/hooks/useForo";
 import { useZonas } from "@/hooks/useZonas";
-import { getComentariosForo } from "@/lib/storage";
+import { getComentarios } from "@/services/foro";
 
 type Props = { zonaIdInicial: string };
 
@@ -13,15 +13,27 @@ type Props = { zonaIdInicial: string };
 export default function ForoLista({ zonaIdInicial }: Props) {
   const t = useTranslations("Foro");
   const locale = useLocale();
-  const { temas, loading } = useForo();
+  const { temas, loading, error } = useForo();
   const { zonas } = useZonas();
   const [zonaId, setZonaId] = useState(zonaIdInicial);
   const [palabraClave, setPalabraClave] = useState("");
 
-  const conteoComentarios = useMemo(() => {
-    const conteo: Record<string, number> = {};
-    for (const tema of temas) conteo[tema.id] = getComentariosForo(tema.id).length;
-    return conteo;
+  // cuántos comentarios tiene cada tema
+  const [conteoComentarios, setConteoComentarios] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let activo = true;
+    Promise.all(
+      temas.map((tema) =>
+        getComentarios(tema.id)
+          .then((comentarios) => [tema.id, comentarios.length] as const)
+          .catch(() => [tema.id, 0] as const),
+      ),
+    ).then((pares) => {
+      if (activo) setConteoComentarios(Object.fromEntries(pares));
+    });
+    return () => {
+      activo = false;
+    };
   }, [temas]);
 
   const texto = palabraClave.trim().toLowerCase();
@@ -79,7 +91,11 @@ export default function ForoLista({ zonaIdInicial }: Props) {
 
       {loading && <p role="status" className="mt-6">{t("cargando")}</p>}
 
-      {!loading && visibles.length === 0 && (
+      {!loading && error && (
+        <p role="alert" className="mt-6 text-red-700" data-cy="foro-error">{t("errorCarga")}</p>
+      )}
+
+      {!loading && !error && visibles.length === 0 && (
         <p className="mt-8 text-brown/70" data-cy="foro-vacio">
           {t("empty")}
         </p>

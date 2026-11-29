@@ -1,3 +1,5 @@
+import { simularApiVivienda } from "@/test-utils/api-vivienda";
+beforeEach(() => simularApiVivienda(() => mockUser?.id ?? ""));
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Opiniones from "./Opiniones";

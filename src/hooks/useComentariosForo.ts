@@ -1,23 +1,32 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-import { getComentariosForo, type ComentarioForo } from "@/lib/storage";
+import { useEffect, useState } from "react";
+import { getComentarios, type ComentarioForo } from "@/services/foro";
 
-function subscribe(notify: () => void) {
-  window.addEventListener("convive:comentariosForo", notify);
-  window.addEventListener("storage", notify);
-  return () => {
-    window.removeEventListener("convive:comentariosForo", notify);
-    window.removeEventListener("storage", notify);
-  };
-}
-
+// Comentarios de un tema, del más antiguo al más reciente. Se vuelven a leer cuando alguien comenta o borra un 
+// comentario.
 export function useComentariosForo(temaId: string): { comentarios: ComentarioForo[]; loading: boolean } {
-  const snapshot = useSyncExternalStore(
-    subscribe,
-    () => JSON.stringify(getComentariosForo(temaId)),
-    () => "null",
-  );
-  if (snapshot === "null") return { comentarios: [], loading: true };
-  return { comentarios: JSON.parse(snapshot) as ComentarioForo[], loading: false };
+  const [estado, setEstado] = useState<{ temaId: string; comentarios: ComentarioForo[] } | null>(null);
+
+  useEffect(() => {
+    let activo = true;
+    const cargar = () => {
+      getComentarios(temaId)
+        .then((comentarios) => {
+          if (activo) setEstado({ temaId, comentarios });
+        })
+        .catch(() => {
+          if (activo) setEstado({ temaId, comentarios: [] });
+        });
+    };
+    cargar();
+    window.addEventListener("convive:comentariosForo", cargar);
+    return () => {
+      activo = false;
+      window.removeEventListener("convive:comentariosForo", cargar);
+    };
+  }, [temaId]);
+
+  const cargado = estado?.temaId === temaId;
+  return { comentarios: cargado ? estado.comentarios : [], loading: !cargado };
 }

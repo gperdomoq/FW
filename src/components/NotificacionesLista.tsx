@@ -8,9 +8,8 @@ import {
   eliminarNotificacion,
   marcarNotificacionLeida,
   marcarTodasLasNotificacionesLeidas,
-} from "@/lib/storage";
+} from "@/services/notificaciones";
 import { useNotificaciones } from "@/hooks/useNotificaciones";
-import { useCorreosSimulados } from "@/hooks/useCorreosSimulados";
 import PreferenciasNotificacion from "@/components/PreferenciasNotificacion";
 
 type Filtro = "todas" | "noLeidas";
@@ -19,9 +18,22 @@ export default function NotificacionesLista() {
   const t = useTranslations("Notificaciones");
   const locale = useLocale();
   const { user, loading } = useAuth();
-  const notificaciones = useNotificaciones();
-  const correos = useCorreosSimulados();
+  // las de la plataforma van arriba; las de correo (simuladas) en su propia sección
+  const notificaciones = useNotificaciones("plataforma");
+  const correos = useNotificaciones("correo");
   const [filtro, setFiltro] = useState<Filtro>("todas");
+  // true si el back no pudo marcar o borrar una notificación
+  const [errorAccion, setErrorAccion] = useState(false);
+
+  // si falla, la lista queda como estaba y se avisa
+  async function intentar(accion: () => Promise<void>) {
+    setErrorAccion(false);
+    try {
+      await accion();
+    } catch {
+      setErrorAccion(true);
+    }
+  }
 
   if (loading) return null;
 
@@ -51,7 +63,7 @@ export default function NotificacionesLista() {
         {notificaciones.some((n) => !n.leida) && (
           <button
             type="button"
-            onClick={() => marcarTodasLasNotificacionesLeidas(user.id)}
+            onClick={() => intentar(marcarTodasLasNotificacionesLeidas)}
             className="rounded-lg border border-forest px-3 py-1.5 text-sm font-medium text-forest hover:bg-tan/10"
             data-cy="btn-marcar-todas-leidas"
           >
@@ -61,6 +73,12 @@ export default function NotificacionesLista() {
       </div>
 
       <PreferenciasNotificacion/>
+
+      {errorAccion && (
+        <p role="alert" className="mt-4 text-red-700" data-cy="error-accion-notificacion">
+          {t("errorAccion")}
+        </p>
+      )}
 
       <div role="group" aria-label={t("heading")} className="mt-6 flex flex-wrap gap-2">
         <button
@@ -120,13 +138,15 @@ export default function NotificacionesLista() {
               <p className="text-xs text-brown/40">{dateFormatter.format(new Date(n.createdAt))}</p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <Link href={`/${locale}/zonas/${n.zonaId}`} className="text-sm font-medium text-forest underline">
-                {t("verZona")}
-              </Link>
+              {n.zonaId && (
+                <Link href={`/${locale}/zonas/${n.zonaId}`} className="text-sm font-medium text-forest underline">
+                  {t("verZona")}
+                </Link>
+              )}
               {!n.leida && (
                 <button
                   type="button"
-                  onClick={() => marcarNotificacionLeida(user.id, n.id)}
+                  onClick={() => intentar(() => marcarNotificacionLeida(n.id))}
                   className="text-sm font-medium text-forest underline"
                   data-cy="btn-marcar-leida"
                 >
@@ -135,7 +155,7 @@ export default function NotificacionesLista() {
               )}
               <button
                 type="button"
-                onClick={() => eliminarNotificacion(user.id, n.id)}
+                onClick={() => intentar(() => eliminarNotificacion(n.id))}
                 className="text-sm text-red-700 hover:underline"
                 data-cy="btn-eliminar-notificacion"
               >
@@ -161,9 +181,17 @@ export default function NotificacionesLista() {
                 data-cy="item-correo-simulado"
                 className={`px-6 py-4 ${index < correos.length - 1 ? "border-b border-tan/40" : ""}`}
               >
-                <p className="font-medium text-brown">{c.asunto}</p>
-                <p className="mt-1 text-sm text-brown/70">{c.cuerpo}</p>
-                <p className="mt-1 text-xs text-brown/40">{dateFormatter.format(new Date(c.enviadoEn))}</p>
+                <p className="font-medium text-brown">{t("correoAsunto", { zona: c.zonaNombre })}</p>
+                <p className="mt-1 text-sm text-brown/70">
+                  {t("mensajeAlertaZona", {
+                    zona: c.zonaNombre,
+                    indicador: t(`indicadores.${c.indicador}`),
+                    comparacion: t(c.condicion === "mayorQue" ? "comparacionMayorQue" : "comparacionMenorQue"),
+                    umbral: c.umbral,
+                    valor: c.valor,
+                  })}
+                </p>
+                <p className="mt-1 text-xs text-brown/40">{dateFormatter.format(new Date(c.createdAt))}</p>
               </li>
             ))}
           </ul>

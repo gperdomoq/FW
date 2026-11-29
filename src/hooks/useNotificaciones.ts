@@ -1,26 +1,41 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
-import { getNotificaciones, type Notificacion } from "@/lib/storage";
+import { getNotificaciones, type CanalNotificacion, type Notificacion } from "@/services/notificaciones";
 
-function subscribe(notify: () => void) {
-  window.addEventListener("convive:notificaciones", notify);
-  window.addEventListener("storage", notify);
-  return () => {
-    window.removeEventListener("convive:notificaciones", notify);
-    window.removeEventListener("storage", notify);
-  };
-}
+// El cron del back revisa las alertas cada hora; aquí se vuelve a preguntar cada minuto para que la campana se 
+// entere sin recargar la página.
+const INTERVALO_MS = 60_000;
 
-// Lista de notificaciones del usuario, actualizada en cualquier componente
-// apenas se crea, se lee o se borra una (mismo mecanismo que useFavoritos).
-export function useNotificaciones(): Notificacion[] {
+// Notificaciones de la persona. Se actualizan solas cuando algo cambia y cada cierto tiempo.
+export function useNotificaciones(canal?: CanalNotificacion): Notificacion[] {
   const { user } = useAuth();
-  const snapshot = useSyncExternalStore(
-    subscribe,
-    () => JSON.stringify(user ? getNotificaciones(user.id) : []),
-    () => "[]",
-  );
-  return JSON.parse(snapshot) as Notificacion[];
+  const userId = user?.id;
+  const [lista, setLista] = useState<Notificacion[]>([]);
+
+  useEffect(() => {
+    if (!userId) return;
+    let activo = true;
+    const cargar = () => {
+      getNotificaciones(canal)
+        .then((datos) => {
+          if (activo) setLista(datos);
+        })
+        .catch(() => {
+          // si falla seguimos mostrando lo último que se pudo cargar
+        });
+    };
+    cargar();
+    window.addEventListener("convive:notificaciones", cargar);
+    const intervalo = window.setInterval(cargar, INTERVALO_MS);
+    return () => {
+      activo = false;
+      window.removeEventListener("convive:notificaciones", cargar);
+      window.clearInterval(intervalo);
+    };
+  }, [userId, canal]);
+
+  // sin sesión no hay notificaciones que mostrar
+  return userId ? lista : [];
 }

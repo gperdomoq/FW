@@ -212,6 +212,7 @@
     "goLogin": "Log in"
   },
   "Asistente": {
+    "error": "We couldn't reach the server. Please try again",
     "heading": "Smart assistant",
     "subtitle": "Tell it what you're looking for in a neighborhood and get recommendations.",
     "newConversation": "New conversation",
@@ -323,6 +324,9 @@
     "nuevaZonaPin": "Neighborhood location"
   },
   "Housing": {
+    "filtersTitle": "Filters",
+    "clearFilters": "Clear filters",
+    "moreDetails": "Show details",
     "apartments": "Apartments",
     "compareZones": "Compare neighborhoods",
     "newZone": "New neighborhood",

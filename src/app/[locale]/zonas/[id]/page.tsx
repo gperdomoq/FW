@@ -3,13 +3,15 @@
 import { useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 
 
 import { useAuth } from "@/lib/auth-context";
 import { registrarEntrada } from "@/services/historial";
-import { useZonas } from "@/hooks/useZonas";
+import { useDatosVivienda } from "@/hooks/useDatosVivienda";
+import { getZonasVivienda } from "@/services/vivienda";
+import { getZonas } from "@/services/zonas";
 import { useApartamentos } from "@/hooks/useApartamentos";
 import { useOpinionesZona } from "@/hooks/useOpiniones";
 import OpinionesZona from "@/components/OpinionesZona";
@@ -30,7 +32,9 @@ export default function ZonaDetailPage() {
   const h = useTranslations("Housing");
   const { id } = useParams<{ id: string }>();
 
-  const { zonas, loading, error } = useZonas();
+  const desdeVivienda = useSearchParams().get("origen") === "vivienda";
+  const { data: listado, loading, error } = useDatosVivienda(desdeVivienda ? getZonasVivienda : getZonas);
+  const zonas = listado ?? [];
   const zona = zonas.find(z => z.id === id);
   const { apartamentos } = useApartamentos();
   const { opiniones: todas } = useOpinionesZona();
@@ -82,7 +86,7 @@ export default function ZonaDetailPage() {
         <p className="text-sm text-tan">{zona.localidad} · {t("estrato")} {zona.estrato}</p>
         <h1 className="font-serif text-5xl text-white sm:text-6xl">{zona.nombre}</h1>
       </FotoZona>
-      <AccionesZona zona={zona} />
+      {!desdeVivienda && <AccionesZona zona={zona} />}
       <div className="mt-3 flex flex-wrap items-center gap-3">
         {user && (
           <Link

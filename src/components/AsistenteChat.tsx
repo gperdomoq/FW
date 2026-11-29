@@ -4,20 +4,12 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useAuth } from "@/lib/auth-context";
-import { recomendar, type RespuestaAsistente } from "@/lib/asistente";
+import type { ChatMessage, Conversation } from "@/lib/storage";
 import {
-  
-  appendMessage,
-  createConversation,
-  DEFAULT_PREFERENCES,
-  getApartamentos,
-  getConversations,
-  type ChatMessage,
-  type Conversation,
-} from "@/lib/storage";
-import { getZonas } from "@/services/zonas";
-import { obtenerPreferencias } from "@/services/preferencias";
-import { registrarEntrada } from "@/services/historial";
+  crearConversacion,
+  enviarMensaje,
+  listarConversaciones,
+} from "@/services/asistente";
 
 export default function AsistenteChat() {
   const t = useTranslations("Asistente");
@@ -28,14 +20,33 @@ export default function AsistenteChat() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  // false hasta que el back respond
+  const [cargado, setCargado] = useState(false);
+  // true si el back falló al cargar, crear o enviar
+  const [fallo, setFallo] = useState(false);
 
+  // HU15
   useEffect(() => {
     if (!user) return;
-    Promise.resolve().then(() => {
-      const loaded = getConversations(user.id);
-      setConversations(loaded);
-      setActiveId(loaded[0]?.id ?? null);
-    });
+    let activo = true;
+    listarConversaciones()
+      .then((lista) => {
+        if (!activo) return;
+        setConversations((prev) => [
+          ...prev,
+          ...lista.filter((c) => !prev.some((p) => p.id === c.id)),
+        ]);
+        setActiveId((actual) => actual ?? lista[0]?.id ?? null);
+        setCargado(true);
+      })
+      .catch(() => {
+        if (!activo) return;
+        setFallo(true);
+        setCargado(true);
+      });
+    return () => {
+      activo = false;
+    };
   }, [user]);
 
   if (loading) return null;
@@ -53,109 +64,73 @@ export default function AsistenteChat() {
 
   const active = conversations.find((c) => c.id === activeId) ?? null;
 
-  const precio = new Intl.NumberFormat(locale, {
-    style: "currency",
-    currency: "COP",
-    maximumFractionDigits: 0,
-  });
-
-  // Convierte la recomendación en el texto que muestra el asistente
-  function redactarRespuesta(respuesta: RespuestaAsistente): string {
-    if (respuesta.tipo === "aclarar") return t("clarify");
-    if (respuesta.tipo === "sinZonas") return t("sinZonas");
-
-    const lineas: string[] = [];
-    if (respuesta.fueraDePresupuesto) lineas.push(t("sinPresupuesto"));
-    lineas.push(
-      `${t("resultsIntro")} ${respuesta.zonas
-        .map((z) => `${z.nombre} (${z.total}% ${t("matchLabel")})`)
-        .join(", ")}.`,
-    );
-    for (const zona of respuesta.zonas) {
-      if (zona.apartamentos.length === 0) {
-        lineas.push(`• ${zona.nombre}: ${t("sinApartamentos")}.`);
-        continue;
-      }
-      const aptos = zona.apartamentos
-        .map((a) => `${a.nombre} — ${precio.format(a.precio)}, ${t("habitaciones", { n: a.habitaciones })}`)
-        .join("; ");
-      lineas.push(`• ${t("apartamentosEn", { zona: zona.nombre })} ${aptos}.`);
+  async function handleNewConversation() {
+    setFallo(false);
+    try {
+      const conv = await crearConversacion();
+      setConversations((prev) => [conv, ...prev]);
+      setActiveId(conv.id);
+    } catch {
+      setFallo(true);
     }
-    return lineas.join("\n");
   }
 
-  function handleNewConversation() {
-    const conv = createConversation(user!.id);
-    setConversations((prev) => [conv, ...prev]);
-    setActiveId(conv.id);
-  }
-
+  // HU13 y HU14
   async function handleSend(e: React.FormEvent) {
     e.preventDefault();
-    if (!input.trim()) return;
-
-    let conversationId = activeId;
-    if (!conversationId) {
-      const conv = createConversation(user!.id);
-      setConversations((prev) => [conv, ...prev]);
-      conversationId = conv.id;
-      setActiveId(conv.id);
-    }
-
     const userText = input.trim();
-    const userMessage: ChatMessage = { id: `${Date.now()}-u`, role: "user", text: userText };
-    setConversations((prev) =>
-      prev.map((c) =>
-        c.id === conversationId ? { ...c, messages: [...c.messages, userMessage] } : c,
-      ),
-    );
-    appendMessage(user!.id, conversationId, { role: "user", text: userText });
+    if (!userText || sending) return;
+
+    setFallo(false);
     setInput("");
     setSending(true);
 
-    // Respuesta simulada (Bono IA): interacción real + estado de carga,
-    // sin conexión a un modelo de IA todavía. Eso llega en el Ciclo 2.
-    await new Promise((resolve) => setTimeout(resolve, 900));
+    // el mensaje se ve de una vez; cuando llega la respuesta se cambia por el real
+    const provisional: ChatMessage = { id: `tmp-${Date.now()}`, role: "user", text: userText };
+    let conversationId = activeId;
 
-    // Se leen las zonas y apartamentos ACTUALES en el momento de responder,
-    // así se tienen en cuenta las zonas creadas/editadas y los apartamentos publicados.
-    let replyText: string;
     try {
-      const zonasActuales = await getZonas();
-      const apartamentosActuales = getApartamentos();
-      // mensajes previos del usuario en esta conversación, para poder refinar (HU14)
-      const previos = (conversations.find((c) => c.id === conversationId)?.messages ?? [])
-        .filter((m) => m.role === "user")
-        .map((m) => m.text);
-      const respuesta = recomendar(
-        [...previos, userText],
-        zonasActuales,
-        apartamentosActuales,
-        await obtenerPreferencias().catch(() => DEFAULT_PREFERENCES),
+      if (!conversationId) {
+        const conv = await crearConversacion();
+        setConversations((prev) => [conv, ...prev]);
+        setActiveId(conv.id);
+        conversationId = conv.id;
+      }
+      const id = conversationId;
+      setConversations((prev) =>
+        prev.map((c) => (c.id === id ? { ...c, messages: [...c.messages, provisional] } : c)),
       );
-      replyText = redactarRespuesta(respuesta);
-    } catch {
-      replyText = t("sinZonas");
-    }
 
-    const assistantMessage: ChatMessage = {
-      id: `${Date.now()}-a`,
-      role: "assistant",
-      text: replyText,
-    };
-    setConversations((prev) =>
-      prev.map((c) =>
-        c.id === conversationId ? { ...c, messages: [...c.messages, assistantMessage] } : c,
-      ),
-    );
-    appendMessage(user!.id, conversationId, { role: "assistant", text: replyText });
-        // se espera a que quede en el historial antes de quitar el "cargando"
-    await registrarEntrada({
-      type: "asistente",
-      label: userText.length > 60 ? `${userText.slice(0, 57)}…` : userText,
-      href: `/${locale}/asistente`,
-    });
-    setSending(false);
+      const { usuario, asistente } = await enviarMensaje(
+        id,
+        userText,
+        locale === "en" ? "en" : "es",
+      );
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === id
+            ? {
+                ...c,
+                messages: [...c.messages.filter((m) => m.id !== provisional.id), usuario, asistente],
+              }
+            : c,
+        ),
+      );
+    } catch {
+      // si el back falló, se quita el mensaje provisional y se devuelve el texto al campo
+      if (conversationId) {
+        const id = conversationId;
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === id ? { ...c, messages: c.messages.filter((m) => m.id !== provisional.id) } : c,
+          ),
+        );
+      }
+      setInput(userText);
+      setFallo(true);
+    } finally {
+      setSending(false);
+    }
   }
 
   return (
@@ -169,7 +144,7 @@ export default function AsistenteChat() {
         >
           + {t("newConversation")}
         </button>
-        {conversations.length === 0 ? (
+        {cargado && conversations.length === 0 ? (
           <p className="text-xs text-brown/50" data-cy="asistente-sin-conversaciones">
             {t("emptyHistory")}
           </p>
@@ -197,6 +172,12 @@ export default function AsistenteChat() {
       <section className="flex flex-1 flex-col">
         <h1 className="text-5xl font-normal text-brown">{t("heading")}</h1>
         <p className="mt-1 text-sm text-espresso-muted">{t("subtitle")}</p>
+
+        {fallo && (
+          <p role="alert" data-cy="error-asistente" className="mt-4 text-sm text-red-700">
+            {t("error")}
+          </p>
+        )}
 
         <div
           className="mt-4 flex-1 space-y-3 overflow-y-auto rounded-3xl border border-tan bg-paper-warm p-4"

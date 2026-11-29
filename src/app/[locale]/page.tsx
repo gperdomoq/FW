@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Gauge, MapPinned, MessageSquare, SlidersHorizontal, Star } from "lucide-react";
+import { ArrowRight, Gauge, MapPinned, MessageSquare, SlidersHorizontal } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { getZonas } from "@/services/zonas";
 import { fuentes } from "@/data/fuentes";
@@ -172,10 +172,6 @@ export default async function Home({ params }: Props) {
               className="group overflow-hidden rounded-3xl border border-tan bg-paper-warm transition-colors hover:border-forest"
             >
               <FotoZona zona={zona} className="h-44">
-                <span className="absolute right-4 top-4 flex items-center gap-1 rounded-full bg-paper-warm px-2.5 py-1 text-xs font-semibold text-brown">
-                  <Star className="h-3 w-3 fill-current" aria-hidden="true" />
-                  {zona.puntaje}
-                </span>
                 <span className="text-xs text-tan">{zona.localidad}</span>
                 <span className="font-serif text-2xl">{zona.nombre}</span>
               </FotoZona>

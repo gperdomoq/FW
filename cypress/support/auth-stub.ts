@@ -1,7 +1,6 @@
 /// <reference types="cypress" />
 
 
-
 const API = "http://localhost:8080";
 
 type UsuarioFalso = {
@@ -25,7 +24,7 @@ type EntradaFalsa = {
 
 type Cuerpo = Record<string, string | undefined>;
 
-// el front corre en :3000 y el back en :8080 CORS
+// el front corre en :3000 y el back en :8080 
 const cors = {
   "access-control-allow-origin": "http://localhost:3000",
   "access-control-allow-headers": "authorization, content-type",
@@ -66,8 +65,7 @@ function publico(u: UsuarioFalso) {
   };
 }
 
-// Para specs que necesitan arrancar ya logueados (ej. vivienda.ts):
-// deja la cuenta en el back falso y devuelve el token para guardarlo.
+// Para specs que necesitan arrancar ya logueados, deja la cuenta en el back falso y devuelve el token para guardarlo.
 export function sembrarUsuarioFalso(u: {
   id: string | number;
   name: string;
@@ -78,6 +76,18 @@ export function sembrarUsuarioFalso(u: {
     usuarios.push({ ...u, role: "usuario", university: null, bio: null });
   }
   return tokenDe(u);
+}
+
+// Quién es la persona del token (para los stubs de alertas, notificaciones y foro)
+export function usuarioDelToken(cabecera: unknown): { id: string; name: string } | null {
+  const u = usuarios.find((x) => String(cabecera ?? "") === `Bearer ${tokenDe(x)}`);
+  return u ? { id: String(u.id), name: u.name } : null;
+}
+
+// La primera cuenta creada en la prueba actual
+export function primerUsuarioFalso(): { id: string; name: string } | null {
+  const u = usuarios[0];
+  return u ? { id: String(u.id), name: u.name } : null;
 }
 
 beforeEach(() => {

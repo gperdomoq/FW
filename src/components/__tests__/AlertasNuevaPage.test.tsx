@@ -1,6 +1,7 @@
 import userEvent from "@testing-library/user-event";
-import { render, screen } from "@/test-utils/render";
+import { render, screen, waitFor } from "@/test-utils/render";
 import { mockPush, mockReplace, mockBack } from "@/test-utils/navigation";
+import { estadoApiMock } from "@/test-utils/api-mock";
 import NuevaAlertaPage from "@/app/[locale]/alertas/nueva/page";
 import * as store from "@/lib/storage";
 
@@ -14,7 +15,6 @@ jest.mock("next/navigation", () => ({
 function seedUsuarioLogueado() {
   const user = store.createUser({ name: "Ana Torres", email: "ana@example.com", password: "claveSegura123" });
   store.setSessionUserId(user.id);
-  store.getAlertas(user.id).forEach((a) => store.eliminarAlerta(user.id, a.id));
   return user;
 }
 
@@ -30,8 +30,13 @@ describe("HU32 — Crear alerta", () => {
     await user.type(screen.getByTestId("input-alerta-umbral"), "50");
     await user.click(screen.getByTestId("submit-alerta"));
 
-    expect(mockPush).toHaveBeenCalledWith("/es/alertas?creada=Chapinero");
-    expect(store.getAlertas(usuario.id)).toHaveLength(1);
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/es/alertas?creada=Chapinero"));
+    expect(estadoApiMock.alertasDe(usuario.id)).toHaveLength(1);
+    expect(estadoApiMock.alertasDe(usuario.id)[0]).toMatchObject({
+      zonaId: 1,
+      indicador: "seguridad",
+      umbral: 50,
+    });
   });
 
   it("caso que falla: sin elegir zona no se puede guardar la alerta", async () => {
@@ -45,6 +50,19 @@ describe("HU32 — Crear alerta", () => {
 
     expect(await screen.findByTestId("error-alerta-zona")).toBeInTheDocument();
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("caso que falla: un valor límite fuera de 0 a 100 no se guarda", async () => {
+    const usuario = seedUsuarioLogueado();
+    const user = userEvent.setup();
+    render(<NuevaAlertaPage />);
+
+    await user.type(await screen.findByTestId("input-alerta-umbral"), "150");
+    await user.click(screen.getByTestId("submit-alerta"));
+
+    expect(await screen.findByTestId("error-alerta-umbral")).toHaveTextContent("entre 0 y 100");
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(estadoApiMock.alertasDe(usuario.id)).toHaveLength(0);
   });
 
   it("caso que falla: sin sesión iniciada pide iniciar sesión en vez de mostrar el formulario", async () => {

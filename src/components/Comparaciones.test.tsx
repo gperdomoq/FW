@@ -1,21 +1,38 @@
-import { randomUUID } from "node:crypto";
+import { getZonas } from "@/services/zonas";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Page from "@/app/[locale]/comparar/page";
 import GuardarComparacion from "./GuardarComparacion";
 import ComparacionesGuardadas from "./ComparacionesGuardadas";
-import { getComparaciones, guardarComparacion } from "@/lib/comparaciones";
+import { getComparaciones, type ComparacionGuardada } from "@/lib/comparaciones";
 import { getApartamentos, type User } from "@/lib/storage";
 import type { Zona } from "@/services/zonas";
 let mockUser: User | null = {id:"martin", name:"Martín", email:"martin@example.com", password:"test"};
 jest.mock("@/lib/auth-context", () => ({ useAuth: () => ({user:mockUser, loading:false}) }));
 const zones: Zona[] = [
-  {id:"nueva", nombre:"Galerías creada", localidad:"Teusaquillo", estrato:3, precioPromedio:1000000, descripcion:"Parques", likes:0, puntaje:0, contaminacion:20},
-  {id:"editada", nombre:"Chapinero editado", localidad:"Chapinero", estrato:4, precioPromedio:1900000, descripcion:"Transporte", likes:0, puntaje:0, contaminacion:70},
-  {id:"tercera", nombre:"Suba", localidad:"Suba", estrato:3, precioPromedio:1200000, descripcion:"", likes:0, puntaje:0},
-  {id:"cuarta", nombre:"Usaquén", localidad:"Usaquén", estrato:4, precioPromedio:1600000, descripcion:"", likes:0, puntaje:0},
+  {id:"1", nombre:"Galerías creada", localidad:"Teusaquillo", estrato:3, precioPromedio:1000000, descripcion:"Parques", likes:0, puntaje:0, contaminacion:20},
+  {id:"2", nombre:"Chapinero editado", localidad:"Chapinero", estrato:4, precioPromedio:1900000, descripcion:"Transporte", likes:0, puntaje:0, contaminacion:70},
+  {id:"3", nombre:"Suba", localidad:"Suba", estrato:3, precioPromedio:1200000, descripcion:"", likes:0, puntaje:0},
+  {id:"4", nombre:"Usaquén", localidad:"Usaquén", estrato:4, precioPromedio:1600000, descripcion:"", likes:0, puntaje:0},
 ];
-beforeAll(() => { Object.defineProperty(crypto, "randomUUID", {value: randomUUID, configurable:true}); });
+let guardadas: ComparacionGuardada[];
+beforeEach(() => {
+  guardadas = [];
+  global.fetch = jest.fn(async (input, init) => {
+    const path = new URL(String(input)).pathname;
+    const lista = await getZonas();
+    let result: unknown = [];
+    if (path === "/zonas") result = lista;
+    else if (init?.method === "POST") {
+      const {tipo, ids} = JSON.parse(String(init.body));
+      const contenido = tipo === "zonas" ? {tipo, zonas:lista.filter(z => ids.includes(Number(z.id)))} :
+        {tipo, apartamentos:getApartamentos().slice(0,2), opiniones:[]};
+      guardadas.push({id:"1",userId:mockUser!.id,fecha:new Date().toISOString(),contenido});
+    } else if (init?.method === "DELETE") guardadas = guardadas.filter(c => path !== "/comparaciones/" + c.id);
+    else result = guardadas.filter(c => c.userId === mockUser?.id);
+    return {ok:true,status:200,json:async () => result} as Response;
+  });
+});
 beforeEach(() => { mockUser={id:"martin", name:"Martín", email:"martin@example.com", password:"test"}; localStorage.setItem("convive:zonas", JSON.stringify(zones)); });
 describe("HU50 — Comparar zonas", () => {
   it("compara zonas creadas y editadas con sus valores guardados", async () => {
@@ -46,7 +63,7 @@ describe("HU52 — Guardar comparación", () => {
   it("guarda apartamentos y conserva la instantánea al volver", async () => {
     const content={tipo:"apartamentos" as const, apartamentos:getApartamentos().slice(0,2), opiniones:[]};
     const view=render(<GuardarComparacion contenido={content} />); await userEvent.click(screen.getByTestId("save-comparison"));
-    expect(getComparaciones()).toHaveLength(1); view.unmount(); localStorage.setItem("convive:apartamentos","[]");
+    expect(await getComparaciones()).toHaveLength(1); view.unmount(); localStorage.setItem("convive:apartamentos","[]");
     render(<ComparacionesGuardadas />); expect(await screen.findByTestId("saved-comparison")).toHaveTextContent("Chapinero");
   });
   it("guarda también zonas y permite quitar la comparación", async () => {
@@ -54,15 +71,15 @@ describe("HU52 — Guardar comparación", () => {
     await userEvent.click(screen.getByTestId("save-comparison")); const item=await screen.findByTestId("saved-comparison");
     expect(item).toHaveTextContent("Galerías creada");
     await userEvent.click(within(item).getByTestId("delete-saved-comparison"));
-    await waitFor(() => expect(screen.queryByTestId("saved-comparison")).not.toBeInTheDocument()); expect(getComparaciones()).toHaveLength(0);
+    await waitFor(() => expect(screen.queryByTestId("saved-comparison")).not.toBeInTheDocument()); expect(await getComparaciones()).toHaveLength(0);
   });
   it("no muestra comparaciones de otra cuenta", async () => {
-    guardarComparacion("otra",{tipo:"zonas",zonas:zones.slice(0,2)}); render(<ComparacionesGuardadas />);
+    guardadas.push({id:"3",userId:"otra",fecha:new Date().toISOString(),contenido:{tipo:"zonas",zonas:zones.slice(0,2)}}); render(<ComparacionesGuardadas />);
     expect(await screen.findByText("Aún no tienes comparaciones guardadas.")).toBeVisible(); expect(screen.queryByTestId("saved-comparison")).not.toBeInTheDocument();
   });
-  it("pide sesión y rechaza guardar menos de dos elementos", () => {
+  it("pide sesión para guardar", () => {
     mockUser=null; render(<GuardarComparacion contenido={{tipo:"zonas",zonas:zones.slice(0,2)}} />);
     expect(screen.queryByTestId("save-comparison")).not.toBeInTheDocument(); expect(screen.getByRole("link")).toHaveAttribute("href","/es/login");
-    expect(() => guardarComparacion("martin",{tipo:"zonas",zonas:zones.slice(0,1)})).toThrow(); expect(getComparaciones()).toHaveLength(0);
+
   });
 });

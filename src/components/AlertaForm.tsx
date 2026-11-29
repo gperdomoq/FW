@@ -3,12 +3,12 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useFormulario } from "@/hooks/useFormulario";
-import { CONDICIONES_ALERTA, INDICADORES_ALERTA } from "@/lib/alertas";
-import type { CondicionAlerta, IndicadorAlerta } from "@/lib/storage";
+import { CONDICIONES_ALERTA, INDICADORES_ALERTA, UMBRAL_MAX, UMBRAL_MIN } from "@/lib/alertas";
+import type { CondicionAlerta, IndicadorAlerta } from "@/services/alertas";
 import type { Zona } from "@/services/zonas";
 
-// nombre y umbral se validan con useFormulario; indicador y condicion son
-// selects con un valor por defecto siempre válido (igual que "estrato" en ZonaForm)
+// nombre y umbral se validan con useFormulario; indicador y condicion son selects con un valor por defecto 
+// siempre válido (igual que "estrato" en ZonaForm)
 type CamposTexto = { zonaId: string; umbral: string };
 
 export type AlertaFormData = CamposTexto & {
@@ -21,8 +21,11 @@ function validateField(name: string, value: string): string {
     case "zonaId":
       return value === "" ? "zonaRequerida" : "";
     case "umbral":
-      if (value.trim() === "") return "umbralInvalido";
-      return Number.isFinite(Number(value)) ? "" : "umbralInvalido";
+      if (value.trim() === "" || !Number.isFinite(Number(value))) return "umbralInvalido";
+      // el back pide un entero entre 0 y 100, igual que los indicadores de la zona
+      return Number.isInteger(Number(value)) && Number(value) >= UMBRAL_MIN && Number(value) <= UMBRAL_MAX
+        ? ""
+        : "umbralRango";
     default:
       return "";
   }
@@ -135,6 +138,8 @@ export default function AlertaForm({ zonas, valoresIniciales, textoBoton, textoE
             id="umbral"
             name="umbral"
             type="number"
+            min={UMBRAL_MIN}
+            max={UMBRAL_MAX}
             value={formData.umbral}
             onChange={handleChange}
             onBlur={handleBlur}

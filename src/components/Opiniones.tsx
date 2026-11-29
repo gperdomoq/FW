@@ -3,22 +3,22 @@ import { useState } from "react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useAuth } from "@/lib/auth-context";
-import { deleteOpinion, deleteZonaOpinion, saveOpinion, saveZonaOpinion, type Opinion, type ZonaOpinion } from "@/lib/storage";
+import { viviendaApi } from "@/services/vivienda";
+import type { Opinion, ZonaOpinion } from "@/lib/storage";
 import { resumenCalificaciones } from "@/lib/vivienda";
 import { useFormulario } from "@/hooks/useFormulario";
 import Campo from "./Campo";
 
 type Review = Opinion | ZonaOpinion;
-// user solo necesita id y nombre: la sesión ya no trae contraseña (viene del back)
 function FormOpinion({ id, zona, own, user }: { id: string; zona: boolean; own?: Review; user: { id: string; name: string } }) {
   const t = useTranslations("Housing");
   const [error, setError] = useState("");
   const { formData, errors, handleChange, handleBlur, validarTodo } = useFormulario({ puntaje: String(own?.puntaje ?? 5), comentario: own?.comentario ?? "" }, (_name, value) => value.trim() ? "" : t("fieldRequired"));
-  return <form noValidate data-cy="opinion-form" className="mt-5 tarjeta p-5" onSubmit={e => {
+  return <form noValidate data-cy="opinion-form" className="mt-5 tarjeta p-5" onSubmit={async e => {
     e.preventDefault(); if (!validarTodo()) return;
     try {
-      const data = { userId: user.id, nombre: user.name, puntaje: Number(formData.puntaje), comentario: formData.comentario.trim() };
-      if (zona) saveZonaOpinion({ ...data, zonaId: id }); else saveOpinion({ ...data, apartamentoId: id });
+      const data = { nombre: user.name, puntaje: Number(formData.puntaje), comentario: formData.comentario.trim() };
+      await viviendaApi(`/calificaciones/${zona ? "zonas" : "apartamentos"}/${id}`, "PUT", data);
       setError("");
     } catch { setError(t("saveError")); }
   }}>
@@ -26,7 +26,7 @@ function FormOpinion({ id, zona, own, user }: { id: string; zona: boolean; own?:
     <Campo name="puntaje" label={t("rating")} value={formData.puntaje} opciones={["1", "2", "3", "4", "5"]} onChange={handleChange} />
     <Campo name="comentario" label={zona ? t("opinionAboutZone") : t("commentPrompt")} value={formData.comentario} textarea error={errors.comentario} onChange={handleChange} onBlur={handleBlur} />
     <button data-cy="save-opinion" className="mt-3 btn-primario">{t("saveOpinion")}</button>
-    {own && <button data-cy="delete-opinion" type="button" className="ml-4 text-red-700 underline" onClick={() => { try { if (zona) deleteZonaOpinion(id, user.id); else deleteOpinion(id, user.id); } catch { setError(t("saveError")); } }}>{t("deleteMyOpinion")}</button>}
+    {own && <button data-cy="delete-opinion" type="button" className="ml-4 text-red-700 underline" onClick={async () => { try { await viviendaApi(`/calificaciones/${zona ? "zonas" : "apartamentos"}/${id}`, "DELETE"); } catch { setError(t("saveError")); } }}>{t("deleteMyOpinion")}</button>}
     {error && <p role="alert">{error}</p>}
   </form>;
 }
@@ -35,7 +35,7 @@ export default function Opiniones({ id, zona = false, opiniones, loading, error 
   const locale = useLocale();
   const { user, loading: authLoading } = useAuth();
   const rating = resumenCalificaciones(opiniones);
-  const own = opiniones.find(o => o.userId === user?.id);
+  const own = opiniones.find(o => o.userId === String(user?.id));
   return <section id={zona ? "opiniones-zona" : "opiniones-apartamento"} data-cy={zona ? "zone-reviews" : "apartment-reviews"} className="mt-8 scroll-mt-24 tarjeta p-6">
     <h2 className="text-2xl font-semibold">{t(zona ? "zoneReviewsHeading" : "ratingsOpinions")}</h2>
     {zona && <p className="mt-2">{t("zoneReviewsIntro")}</p>}

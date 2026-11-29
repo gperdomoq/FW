@@ -1,5 +1,3 @@
-import { comentariosForoSeed, temasForoSeed } from "@/data/foro";
-
 export type User = {
   id: string;
   name: string;
@@ -82,114 +80,17 @@ export type Opinion = {
 
 export type ZonaOpinion = Omit<Opinion, "apartamentoId"> & { zonaId: string };
 
-// Indicador que una alerta vigila y hacia dónde se compara 
-export type IndicadorAlerta =
-  | "precioPromedio"
-  | "transporte"
-  | "contaminacion"
-  | "servicios"
-  | "distanciaUniversidad"
-  | "seguridad"
-  | "ocio";
-
-export type CondicionAlerta = "mayorQue" | "menorQue";
-
-export type Alerta = {
-  id: string;
-  userId: string;
-  zonaId: string;
-  indicador: IndicadorAlerta;
-  condicion: CondicionAlerta;
-  umbral: number;
-  activa: boolean;
-  createdAt: string;
-  ultimaRevision?: string;
-  ultimoValorRevisado?: number; 
-  ultimoDisparo?: string; 
-};
-
-export type NuevaAlerta = Pick<Alerta, "userId" | "zonaId" | "indicador" | "condicion" | "umbral">;
-
-// Una notificación siempre queda asociada a la alerta que la generó 
-export type Notificacion = {
-  id: string;
-  userId: string;
-  alertaId: string;
-  zonaId: string;
-  zonaNombre: string;
-  indicador: IndicadorAlerta;
-  condicion: CondicionAlerta;
-  umbral: number;
-  valor: number;
-  leida: boolean;
-  createdAt: string;
-};
-
-export type NuevaNotificacion = Omit<Notificacion, "id" | "leida" | "createdAt">;
-
-// Preferencias de notificación 
-export type PreferenciasNotificacion = {
-  enPlataforma: boolean;
-  correo: boolean;
-};
-
-export const DEFAULT_PREFERENCIAS_NOTIFICACION: PreferenciasNotificacion = {
-  enPlataforma: true,
-  correo: true,
-};
-
-// Correo simulado 
-export type CorreoSimulado = {
-  id: string;
-  userId: string;
-  asunto: string;
-  cuerpo: string;
-  enviadoEn: string;
-};
-
-export type NuevoCorreoSimulado = Omit<CorreoSimulado, "id" | "enviadoEn">;
-
-export type TemaForo = {
-  id: string;
-  userId: string;
-  autor: string; // nombre del usuario, guardado aparte por si borra la cuenta
-  zonaId?: string; 
-  zonaNombre?: string;
-  titulo: string;
-  contenido: string;
-  createdAt: string;
-};
-
-export type NuevoTemaForo = Omit<TemaForo, "id" | "createdAt">;
-
-export type ComentarioForo = {
-  id: string;
-  temaId: string;
-  userId: string;
-  autor: string;
-  contenido: string;
-  createdAt: string; 
-};
-
-export type NuevoComentarioForo = Omit<ComentarioForo, "id" | "createdAt">;
-
 const KEYS = {
   users: "convive:users",
   apartamentos: "convive:apartamentos",
   opiniones: "convive:opiniones",
   opinionesZonas: "convive:opiniones:zonas",
-  temasForo: "convive:foro:temas",
-  comentariosForo: "convive:foro:comentarios",
   session: "convive:session",
   favoritos: (userId: string) => `convive:favoritos:${userId}`,
   preferences: (userId: string) => `convive:preferences:${userId}`,
   history: (userId: string) => `convive:history:${userId}`,
   conversations: (userId: string) => `convive:conversations:${userId}`,
   megustaZonas: (userId: string) => `convive:megusta:zonas:${userId}`,
-  alertas: (userId: string) => `convive:alertas:${userId}`,
-  notificaciones: (userId: string) => `convive:notificaciones:${userId}`,
-  preferenciasNotificacion: (userId: string) => `convive:preferenciasNotificacion:${userId}`,
-  correos: (userId: string) => `convive:correos:${userId}`,
 };
 
 function read<T>(key: string, fallback: T): T {
@@ -232,33 +133,6 @@ export function createUser(data: {
   users.push(user);
   write(KEYS.users, users);
 
-  // Alertas de ejemplo 
-  const alertaChapinero = crearAlerta({
-    userId: user.id,
-    zonaId: "1",
-    indicador: "seguridad",
-    condicion: "mayorQue",
-    umbral: 50,
-  });
-  crearAlerta({ userId: user.id, zonaId: "2", indicador: "precioPromedio", condicion: "menorQue", umbral: 900000 });
-
-  // Notificación de ejemplo 
-  crearNotificacion({
-    userId: user.id,
-    alertaId: alertaChapinero.id,
-    zonaId: "1",
-    zonaNombre: "Chapinero",
-    indicador: "seguridad",
-    condicion: "mayorQue",
-    umbral: 50,
-    valor: 60,
-  });
-  actualizarAlerta(user.id, alertaChapinero.id, {
-    ultimaRevision: new Date().toISOString(),
-    ultimoValorRevisado: 60,
-    ultimoDisparo: new Date().toISOString(),
-  });
-
   return user;
 }
 
@@ -282,10 +156,6 @@ export function deleteUser(userId: string): void {
   write(KEYS.opiniones, getOpiniones().filter((o) => o.userId !== userId));
   write(KEYS.opinionesZonas, getZonaOpiniones().filter((o) => o.userId !== userId));
   window.localStorage.removeItem(KEYS.megustaZonas(userId));
-  window.localStorage.removeItem(KEYS.alertas(userId));
-  window.localStorage.removeItem(KEYS.notificaciones(userId));
-  window.localStorage.removeItem(KEYS.preferenciasNotificacion(userId));
-  window.localStorage.removeItem(KEYS.correos(userId));
 }
 
 // ---------- Apartamentos y opiniones ----------
@@ -473,186 +343,4 @@ export function toggleFavorito(userId: string, apartamentoId: string): void {
   write(KEYS.favoritos(userId), saved.includes(apartamentoId)
     ? saved.filter((id) => id !== apartamentoId) : [...saved, apartamentoId]);
   window.dispatchEvent(new Event("convive:favoritos"));
-}
-
-// ---------- Alertas ----------
-
-export function getAlertas(userId: string): Alerta[] {
-  return read<Alerta[]>(KEYS.alertas(userId), []).sort((a, b) =>
-    b.createdAt.localeCompare(a.createdAt),
-  );
-}
-
-export function getAlerta(userId: string, id: string): Alerta | undefined {
-  return getAlertas(userId).find((a) => a.id === id);
-}
-
-export function crearAlerta(data: NuevaAlerta): Alerta {
-  const alerta: Alerta = {
-    ...data,
-    id: newId(),
-    activa: true,
-    createdAt: new Date().toISOString(),
-  };
-  const alertas = read<Alerta[]>(KEYS.alertas(data.userId), []);
-  alertas.push(alerta);
-  write(KEYS.alertas(data.userId), alertas);
-  return alerta;
-}
-
-export function actualizarAlerta(
-  userId: string,
-  id: string,
-  cambios: Partial<Omit<Alerta, "id" | "userId">>,
-): Alerta {
-  const alertas = read<Alerta[]>(KEYS.alertas(userId), []);
-  const index = alertas.findIndex((a) => a.id === id);
-  if (index === -1) throw new Error("noExiste");
-  alertas[index] = { ...alertas[index], ...cambios };
-  write(KEYS.alertas(userId), alertas);
-  return alertas[index];
-}
-
-export function eliminarAlerta(userId: string, id: string): void {
-  write(KEYS.alertas(userId), read<Alerta[]>(KEYS.alertas(userId), []).filter((a) => a.id !== id));
-}
-
-// ---------- Notificaciones ----------
-
-export function getNotificaciones(userId: string): Notificacion[] {
-  return read<Notificacion[]>(KEYS.notificaciones(userId), []).sort((a, b) =>
-    b.createdAt.localeCompare(a.createdAt),
-  );
-}
-
-export function contarNotificacionesSinLeer(userId: string): number {
-  return getNotificaciones(userId).filter((n) => !n.leida).length;
-}
-
-export function crearNotificacion(data: NuevaNotificacion): Notificacion {
-  const notificacion: Notificacion = {
-    ...data,
-    id: newId(),
-    leida: false,
-    createdAt: new Date().toISOString(),
-  };
-  const notificaciones = read<Notificacion[]>(KEYS.notificaciones(data.userId), []);
-  notificaciones.push(notificacion);
-  write(KEYS.notificaciones(data.userId), notificaciones);
-  window.dispatchEvent(new Event("convive:notificaciones"));
-  return notificacion;
-}
-
-export function marcarNotificacionLeida(userId: string, id: string): void {
-  const notificaciones = read<Notificacion[]>(KEYS.notificaciones(userId), []);
-  const index = notificaciones.findIndex((n) => n.id === id);
-  if (index === -1) return;
-  notificaciones[index] = { ...notificaciones[index], leida: true };
-  write(KEYS.notificaciones(userId), notificaciones);
-  window.dispatchEvent(new Event("convive:notificaciones"));
-}
-
-export function marcarTodasLasNotificacionesLeidas(userId: string): void {
-  const notificaciones = read<Notificacion[]>(KEYS.notificaciones(userId), []).map((n) => ({
-    ...n,
-    leida: true,
-  }));
-  write(KEYS.notificaciones(userId), notificaciones);
-  window.dispatchEvent(new Event("convive:notificaciones"));
-}
-
-export function eliminarNotificacion(userId: string, id: string): void {
-  write(
-    KEYS.notificaciones(userId),
-    read<Notificacion[]>(KEYS.notificaciones(userId), []).filter((n) => n.id !== id),
-  );
-  window.dispatchEvent(new Event("convive:notificaciones"));
-}
-
-// ---------- Preferencias de notificación ----------
-
-export function getPreferenciasNotificacion(userId: string): PreferenciasNotificacion {
-  return read<PreferenciasNotificacion>(KEYS.preferenciasNotificacion(userId), DEFAULT_PREFERENCIAS_NOTIFICACION);
-}
-
-export function guardarPreferenciasNotificacion(
-  userId: string,
-  prefs: PreferenciasNotificacion,
-): PreferenciasNotificacion {
-  write(KEYS.preferenciasNotificacion(userId), prefs);
-  window.dispatchEvent(new Event("convive:preferenciasNotificacion"));
-  return prefs;
-}
-
-// ---------- Correo simulado ----------
-
-export function getCorreosSimulados(userId: string): CorreoSimulado[] {
-  return read<CorreoSimulado[]>(KEYS.correos(userId), []).sort((a, b) =>
-    b.enviadoEn.localeCompare(a.enviadoEn),
-  );
-}
-
-export function registrarCorreoSimulado(data: NuevoCorreoSimulado): CorreoSimulado {
-  const correo: CorreoSimulado = { ...data, id: newId(), enviadoEn: new Date().toISOString() };
-  write(KEYS.correos(data.userId), [...read<CorreoSimulado[]>(KEYS.correos(data.userId), []), correo]);
-  window.dispatchEvent(new Event("convive:correos"));
-  return correo;
-}
-
-// ---------- Foro / comunidad ----------
-
-export function getTemasForo(): TemaForo[] {
-  const guardados = read<TemaForo[] | null>(KEYS.temasForo, null);
-  const temas = guardados ?? temasForoSeed;
-  return [...temas].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-}
-
-export function getTemaForo(id: string): TemaForo | undefined {
-  return getTemasForo().find((t) => t.id === id);
-}
-
-export function crearTemaForo(data: NuevoTemaForo): TemaForo {
-  const tema: TemaForo = { ...data, id: newId(), createdAt: new Date().toISOString() };
-  write(KEYS.temasForo, [...getTemasForo(), tema]);
-  window.dispatchEvent(new Event("convive:foro"));
-  return tema;
-}
-
-export function eliminarTemaForo(id: string, userId: string): void {
-  const tema = getTemasForo().find((t) => t.id === id);
-  if (!tema) return;
-  if (tema.userId !== userId) throw new Error("sinPermiso");
-  write(KEYS.temasForo, getTemasForo().filter((t) => t.id !== id));
-  // se borran también sus comentarios, para no dejar huérfanos
-  const comentariosActuales = read<ComentarioForo[] | null>(KEYS.comentariosForo, null) ?? comentariosForoSeed;
-  write(KEYS.comentariosForo, comentariosActuales.filter((c) => c.temaId !== id));
-  window.dispatchEvent(new Event("convive:foro"));
-  window.dispatchEvent(new Event("convive:comentariosForo"));
-}
-
-// más antiguos primero: se leen como una conversación
-export function getComentariosForo(temaId: string): ComentarioForo[] {
-  const guardados = read<ComentarioForo[] | null>(KEYS.comentariosForo, null);
-  const comentarios = guardados ?? comentariosForoSeed;
-  return comentarios.filter((c) => c.temaId === temaId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-}
-
-export function crearComentarioForo(data: NuevoComentarioForo): ComentarioForo {
-  if (!getTemasForo().some((t) => t.id === data.temaId)) throw new Error("temaNoExiste");
-  const comentario: ComentarioForo = { ...data, id: newId(), createdAt: new Date().toISOString() };
-  const actuales =
-    read<ComentarioForo[] | null>(KEYS.comentariosForo, null) ?? comentariosForoSeed;
-  write(KEYS.comentariosForo, [...actuales, comentario]);
-  window.dispatchEvent(new Event("convive:comentariosForo"));
-  return comentario;
-}
-
-export function eliminarComentarioForo(id: string, userId: string): void {
-  const actuales =
-    read<ComentarioForo[] | null>(KEYS.comentariosForo, null) ?? comentariosForoSeed;
-  const comentario = actuales.find((c) => c.id === id);
-  if (!comentario) return;
-  if (comentario.userId !== userId) throw new Error("sinPermiso");
-  write(KEYS.comentariosForo, actuales.filter((c) => c.id !== id));
-  window.dispatchEvent(new Event("convive:comentariosForo"));
 }

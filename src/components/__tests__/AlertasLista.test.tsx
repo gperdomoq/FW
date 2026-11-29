@@ -1,24 +1,20 @@
 import userEvent from "@testing-library/user-event";
 import { render, screen, within } from "@/test-utils/render";
+import { estadoApiMock, sembrarAlerta } from "@/test-utils/api-mock";
 import AlertasLista from "../AlertasLista";
 import * as store from "@/lib/storage";
 
+// la API falsa reconoce a la persona por la sesión, igual que el back por el token
 function seedUsuarioLogueado() {
   const user = store.createUser({ name: "Ana Torres", email: "ana@example.com", password: "claveSegura123" });
   store.setSessionUserId(user.id);
-  store.getAlertas(user.id).forEach((a) => store.eliminarAlerta(user.id, a.id));
-  store.getNotificaciones(user.id).forEach((n) => store.eliminarNotificacion(user.id, n.id));
   return user;
-}
-
-function seedAlerta(userId: string) {
-  return store.crearAlerta({ userId, zonaId: "1", indicador: "seguridad", condicion: "mayorQue", umbral: 50 });
 }
 
 describe("HU35 — Listar mis alertas", () => {
   it("caso exitoso: muestra las alertas creadas por el usuario", async () => {
     const usuario = seedUsuarioLogueado();
-    seedAlerta(usuario.id);
+    sembrarAlerta(usuario.id);
     render(<AlertasLista />);
 
     expect(await screen.findAllByTestId("item-alerta")).toHaveLength(1);
@@ -38,25 +34,48 @@ describe("HU35 — Listar mis alertas", () => {
 
     expect(await screen.findByTestId("alertas-vacio")).toBeInTheDocument();
   });
+
+  it("caso que falla: no muestra las alertas de otra persona", async () => {
+    seedUsuarioLogueado();
+    sembrarAlerta("otra-persona");
+    render(<AlertasLista />);
+
+    expect(await screen.findByTestId("alertas-vacio")).toBeInTheDocument();
+    expect(screen.queryByTestId("item-alerta")).not.toBeInTheDocument();
+  });
+});
+
+describe("HU33 — Pausar y activar alertas", () => {
+  it("caso exitoso: pausar una alerta la deja inactiva en el back", async () => {
+    const usuario = seedUsuarioLogueado();
+    sembrarAlerta(usuario.id);
+    const user = userEvent.setup();
+    render(<AlertasLista />);
+
+    await user.click(await screen.findByTestId("btn-alternar-alerta"));
+
+    expect(await screen.findByText("Pausada")).toBeInTheDocument();
+    expect(estadoApiMock.alertasDe(usuario.id)[0].activa).toBe(false);
+  });
 });
 
 describe("HU34 — Eliminar alerta", () => {
   it("caso exitoso: elimina la alerta tras confirmar", async () => {
     const usuario = seedUsuarioLogueado();
-    seedAlerta(usuario.id);
+    sembrarAlerta(usuario.id);
     const user = userEvent.setup();
     render(<AlertasLista />);
 
     await user.click(await screen.findByTestId("btn-eliminar-alerta"));
     await user.click(screen.getByTestId("btn-confirmar"));
 
-    expect(screen.queryByTestId("item-alerta")).not.toBeInTheDocument();
-    expect(store.getAlertas(usuario.id)).toHaveLength(0);
+    expect(await screen.findByTestId("alertas-vacio")).toBeInTheDocument();
+    expect(estadoApiMock.alertasDe(usuario.id)).toHaveLength(0);
   });
 
   it("caso que falla: cancelar la eliminación conserva la alerta", async () => {
     const usuario = seedUsuarioLogueado();
-    seedAlerta(usuario.id);
+    sembrarAlerta(usuario.id);
     const user = userEvent.setup();
     render(<AlertasLista />);
 
@@ -64,13 +83,13 @@ describe("HU34 — Eliminar alerta", () => {
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
 
     expect(screen.getByTestId("item-alerta")).toBeInTheDocument();
-    expect(store.getAlertas(usuario.id)).toHaveLength(1);
+    expect(estadoApiMock.alertasDe(usuario.id)).toHaveLength(1);
   });
 
   it("caso exitoso: eliminar una alerta no borra las demás del usuario", async () => {
     const usuario = seedUsuarioLogueado();
-    seedAlerta(usuario.id);
-    store.crearAlerta({ userId: usuario.id, zonaId: "2", indicador: "precioPromedio", condicion: "menorQue", umbral: 900000 });
+    sembrarAlerta(usuario.id);
+    sembrarAlerta(usuario.id, { zonaId: 2, indicador: "transporte", condicion: "menorQue", umbral: 30 });
     const user = userEvent.setup();
     render(<AlertasLista />);
 
@@ -79,6 +98,7 @@ describe("HU34 — Eliminar alerta", () => {
     await user.click(within(items[0]).getByTestId("btn-eliminar-alerta"));
     await user.click(screen.getByTestId("btn-confirmar"));
 
-    expect(store.getAlertas(usuario.id)).toHaveLength(1);
+    expect(await screen.findAllByTestId("item-alerta")).toHaveLength(1);
+    expect(estadoApiMock.alertasDe(usuario.id)).toHaveLength(1);
   });
 });

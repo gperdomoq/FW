@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useAuth } from "@/lib/auth-context";
-import { crearComentarioForo, eliminarComentarioForo, eliminarTemaForo } from "@/lib/storage";
-import { useForo } from "@/hooks/useForo";
+import { crearComentario, eliminarComentario, eliminarTema } from "@/services/foro";
+import { useTemaForo } from "@/hooks/useTemaForo";
 import { useComentariosForo } from "@/hooks/useComentariosForo";
 import { ConfirmarDialogo } from "@/components/ConfirmarDialogo";
 
@@ -18,9 +18,10 @@ export default function TemaForoPage() {
   const { user } = useAuth();
   const { comentarios } = useComentariosForo(id);
 
-  const { temas, loading } = useForo();
-  const tema = temas.find((item) => item.id === id);
+  const { tema, loading } = useTemaForo(id);
   const [contenido, setContenido] = useState("");
+  // true si el back no pudo publicar o borrar
+  const [errorAccion, setErrorAccion] = useState(false);
   const [eliminarTemaAbierto, setEliminarTemaAbierto] = useState(false);
   const [comentarioAEliminar, setComentarioAEliminar] = useState<string | null>(null);
 
@@ -37,23 +38,40 @@ export default function TemaForoPage() {
     );
   }
 
-  function comentar(e: React.FormEvent<HTMLFormElement>) {
+  async function comentar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!user || !contenido.trim()) return;
-    crearComentarioForo({ temaId: id, userId: user.id, autor: user.name, contenido: contenido.trim() });
-    setContenido("");
+    setErrorAccion(false);
+    try {
+      await crearComentario(id, contenido.trim());
+      setContenido("");
+    } catch {
+      setErrorAccion(true);
+    }
   }
 
-  function confirmarEliminarTema() {
+  async function confirmarEliminarTema() {
     if (!user) return;
-    eliminarTemaForo(id, user.id);
-    router.push(`/${locale}/foro`);
+    setEliminarTemaAbierto(false);
+    setErrorAccion(false);
+    try {
+      await eliminarTema(id);
+      router.push(`/${locale}/foro`);
+    } catch {
+      setErrorAccion(true);
+    }
   }
 
-  function confirmarEliminarComentario() {
+  async function confirmarEliminarComentario() {
     if (!user || !comentarioAEliminar) return;
-    eliminarComentarioForo(comentarioAEliminar, user.id);
+    const comentarioId = comentarioAEliminar;
     setComentarioAEliminar(null);
+    setErrorAccion(false);
+    try {
+      await eliminarComentario(comentarioId);
+    } catch {
+      setErrorAccion(true);
+    }
   }
 
   const dateFormatter = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -95,6 +113,12 @@ export default function TemaForoPage() {
         >
           {t("eliminarTema")}
         </button>
+      )}
+
+      {errorAccion && (
+        <p role="alert" className="mt-4 text-red-700" data-cy="error-accion-foro">
+          {t("errorAccion")}
+        </p>
       )}
 
       <section className="mt-10">

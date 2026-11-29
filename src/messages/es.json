@@ -212,6 +212,7 @@
     "goLogin": "Iniciar sesión"
   },
   "Asistente": {
+    "error": "No pudimos conectar con el servidor. Inténtalo de nuevo",
     "heading": "Asistente inteligente",
     "subtitle": "Cuéntale qué buscas en una zona y te dará recomendaciones.",
     "newConversation": "Nueva conversación",
@@ -816,6 +817,7 @@
       "errors": {
         "zonaRequerida": "Elige una zona",
         "umbralInvalido": "Escribe un número válido",
+        "umbralRango": "El valor límite debe ser un número entero entre 0 y 100",
         "submit": "No se pudo guardar la alerta. Intenta de nuevo."
       }
     },
@@ -854,9 +856,14 @@
     "preferenciaCorreo": "Recibir notificaciones por correo electrónico",
     "correosTitulo": "Correos enviados",
     "correosIntro": "Convive todavía no envía correos reales; esta lista simula lo que llegaría a tu bandeja.",
+    "errorAccion": "No se pudo completar la acción. Intenta de nuevo.",
+    "errorPreferencias": "No se pudieron guardar tus preferencias. Intenta de nuevo.",
+    "correoAsunto": "Convive: {zona} cumplió una de tus alertas",
     "correosVacio": "No se ha simulado ningún correo todavía."
   },
   "Foro": {
+    "errorCarga": "No se pudo cargar el foro. Recarga la página para intentarlo de nuevo.",
+    "errorAccion": "No se pudo completar la acción. Intenta de nuevo.",
     "heading": "Foro de la comunidad",
     "intro": "Comparte tu experiencia sobre zonas y apartamentos con otros.",
     "nuevoTema": "+ Nuevo tema",

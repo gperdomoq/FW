@@ -9,7 +9,6 @@ import { useAuth } from "@/lib/auth-context";
 import { LocaleSwitcher } from "./LocaleSwitcher";
 import { AvatarMenu } from "./AvatarMenu";
 import { NotificacionesBell } from "./NotificacionesBell";
-import { useRevisarAlertas } from "@/hooks/useRevisarAlertas";
 
 function iniciales(nombre: string): string {
   return nombre
@@ -27,8 +26,6 @@ export default function Header() {
   const router = useRouter();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
-
-  useRevisarAlertas();
 
   const items = user
     ? [

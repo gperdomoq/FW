@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import AlertaForm, { type AlertaFormData } from "@/components/AlertaForm";
 import { useAuth } from "@/lib/auth-context";
-import { crearAlerta } from "@/lib/storage";
+import { crearAlerta } from "@/services/alertas";
 import { getZonas, type Zona } from "@/services/zonas";
 
 export default function NuevaAlertaPage() {
@@ -45,7 +45,6 @@ export default function NuevaAlertaPage() {
   async function crear(data: AlertaFormData) {
     const zona = zonas.find((z) => z.id === data.zonaId);
     await crearAlerta({
-      userId: user!.id,
       zonaId: data.zonaId,
       indicador: data.indicador,
       condicion: data.condicion,
@@ -60,7 +59,7 @@ export default function NuevaAlertaPage() {
       <h1 className="mt-8 text-center text-3xl font-bold text-brown">{t("form.tituloNueva")}</h1>
       <AlertaForm
         zonas={zonas}
-        valoresIniciales={{ zonaId, indicador: "precioPromedio", condicion: "menorQue", umbral: "" }}
+        valoresIniciales={{ zonaId, indicador: "seguridad", condicion: "mayorQue", umbral: "" }}
         textoBoton={t("form.guardar")}
         textoEnviando={t("form.guardando")}
         onGuardar={crear}

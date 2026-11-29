@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import AlertaForm, { type AlertaFormData } from "@/components/AlertaForm";
 import { useAuth } from "@/lib/auth-context";
-import { actualizarAlerta, getAlerta, type Alerta } from "@/lib/storage";
+import { actualizarAlerta, getAlerta, type Alerta } from "@/services/alertas";
 import { getZonas, type Zona } from "@/services/zonas";
 
 export default function EditarAlertaPage() {
@@ -22,10 +22,12 @@ export default function EditarAlertaPage() {
 
   useEffect(() => {
     if (!user) return;
-    getZonas().then((data) => {
-      setZonas(data);
-      setAlerta(getAlerta(user.id, id) ?? null);
-    });
+    Promise.all([getZonas(), getAlerta(id)])
+      .then(([zonasData, alertaData]) => {
+        setZonas(zonasData);
+        setAlerta(alertaData);
+      })
+      .catch(() => setAlerta(null));
   }, [user, id]);
 
   if (loading || (user && alerta === undefined)) {
@@ -53,7 +55,7 @@ export default function EditarAlertaPage() {
   }
 
   async function guardar(data: AlertaFormData) {
-    await actualizarAlerta(user!.id, id, {
+    await actualizarAlerta(id, {
       zonaId: data.zonaId,
       indicador: data.indicador,
       condicion: data.condicion,

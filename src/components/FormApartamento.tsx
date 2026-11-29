@@ -32,11 +32,11 @@ export default function FormApartamento({ apartamento, zonas, onSave, onCancel }
   const [lat, lng] = pin ? [pin.lat, pin.lng] : zona ? coordenadasZona(zona) : coordenadasZonas[formData.localidad.toLowerCase().trim()] ?? [4.625, -74.075];
   const puntos = useMemo(() => [{ id: "nuevo", nombre: formData.nombre || t("pinLocation"), tipo: "apartamento" as const, lat, lng, href: "#form-apartamento" }], [formData.nombre, lat, lng, t]);
   const fields = [{ name: "nombre", label: "name" }, { name: "direccion", label: "address" }, { name: "precio", label: "price" }, { name: "habitaciones", label: "bedroomsLabel" }, { name: "area", label: "area" }, { name: "descripcion", label: "description" }, { name: "imagen", label: "imageUrl" }] as const;
-  return <form noValidate data-cy="apartment-form" className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={e => {
+  return <form noValidate data-cy="apartment-form" className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={async e => {
     e.preventDefault();
     if (!validarTodo()) return;
     try {
-      onSave({ nombre: formData.nombre.trim(), localidad: zona?.localidad ?? formData.localidad.trim(), zonaId: zona?.id, direccion: formData.direccion.trim(), precio: Number(formData.precio), habitaciones: Number(formData.habitaciones), area: Number(formData.area), descripcion: formData.descripcion.trim(), imagen: formData.imagen.trim() || undefined, ...pin });
+      await onSave({ nombre: formData.nombre.trim(), localidad: zona?.localidad ?? formData.localidad.trim(), zonaId: zona?.id, direccion: formData.direccion.trim(), precio: Number(formData.precio), habitaciones: Number(formData.habitaciones), area: Number(formData.area), descripcion: formData.descripcion.trim(), imagen: formData.imagen.trim() || undefined, ...pin });
     } catch { setError(t("saveError")); }
   }}>
     <label className="mt-4 font-semibold">{t("zoneLink")}<select name="zonaId" data-cy="input-zonaId" className="mt-1 w-full rounded-lg border p-2" value={formData.zonaId} onChange={handleChange}><option value="">{t("manualLocality")}</option>{zonas.map(z => <option key={z.id} value={z.id}>{z.nombre} · {z.localidad}</option>)}</select></label>

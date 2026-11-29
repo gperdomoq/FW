@@ -5,19 +5,19 @@ import Link from "next/link";
 import { Bell } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useAuth } from "@/lib/auth-context";
-import { marcarNotificacionLeida } from "@/lib/storage";
+import { marcarNotificacionLeida } from "@/services/notificaciones";
 import { useNotificaciones } from "@/hooks/useNotificaciones";
 
 const MAX_VISIBLES = 5;
 
-// Campana de notificaciones del header: muestra las últimas alertas
-// disparadas (R13) y un contador de las que no se han leído. El proceso que
-// las genera es automático (ver hooks/useRevisarAlertas.ts).
+// Campana de notificaciones del header: muestra las últimas alertas disparadas (R13) y un contador de las que 
+// no se han leído.
 export function NotificacionesBell() {
   const t = useTranslations("Notificaciones");
   const locale = useLocale();
   const { user } = useAuth();
-  const notificaciones = useNotificaciones();
+  // la campana solo muestra las de la plataforma
+  const notificaciones = useNotificaciones("plataforma");
 
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -86,11 +86,12 @@ export function NotificacionesBell() {
               {visibles.map((n) => (
                 <li key={n.id} className="border-b border-tan/40 last:border-b-0">
                   <Link
-                    href={`/${locale}/zonas/${n.zonaId}`}
+                    href={n.zonaId ? `/${locale}/zonas/${n.zonaId}` : `/${locale}/notificaciones`}
                     role="menuitem"
                     data-cy="item-notificacion"
                     onClick={() => {
-                      marcarNotificacionLeida(user.id, n.id);
+                      // si no se pudo marcar, igual se abre la zona; queda sin leer
+                      marcarNotificacionLeida(n.id).catch(() => {});
                       setOpen(false);
                     }}
                     className={`block px-4 py-2.5 text-sm hover:bg-[#EDE8DB] ${n.leida ? "text-brown/60" : "font-medium text-brown"}`}

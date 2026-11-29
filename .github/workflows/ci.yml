@@ -1,0 +1,91 @@
+name: CI
+
+# Se ejecuta en cada pull request y cuando algo llega a la rama principal.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Si se sube otro commit al mismo PR, se cancela la ejecución anterior.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  calidad:
+    name: Lint, tipos, tests y build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+        env:
+          # Cypress es pesado y aquí no hace falta.
+          CYPRESS_INSTALL_BINARY: "0"
+
+      - name: Lint (eslint)
+        run: npm run lint
+
+      - name: Revisar tipos (tsc)
+        run: npx tsc --noEmit
+
+      - name: Tests unitarios (Jest)
+        run: npx jest --ci
+
+      - name: Build de producción (next build)
+        run: npm run build
+
+  docker:
+    name: La imagen de Docker se construye
+    needs: calidad
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Construir la imagen
+        run: docker build -t convive-front:ci .
+
+  e2e:
+    name: Pruebas e2e (Cypress)
+    needs: calidad
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # Aún no se ha pasado en CI, no bloquea el PR. Cuando salga en verde varias veces seguidas, quita la línea 
+    # de continue-on-error para que sea obligatorio.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias (con Cypress)
+        run: npm ci
+
+      - name: Correr Cypress contra el servidor de desarrollo
+        run: npm run test:e2e
+
+      - name: Guardar capturas si algo falla
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cypress-capturas
+          path: cypress/screenshots
+          if-no-files-found: ignore
+          retention-days: 7

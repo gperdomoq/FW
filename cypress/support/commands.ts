@@ -16,17 +16,9 @@ Cypress.Commands.add("cerrarSesion", () => {
   cy.get("[data-cy=btn-logout]").click();
 });
 
-Cypress.Commands.add("limpiarAlertasDeEjemplo", () => {
-  cy.window().then((win) => {
-    Object.keys(win.localStorage)
-      .filter(
-        (k) =>
-          k.startsWith("convive:alertas:") ||
-          k.startsWith("convive:notificaciones:"),
-      )
-      .forEach((k) => win.localStorage.removeItem(k));
-  });
-});
+// Las alertas y notificaciones ahora viven en el back (falso en los e2e) y se reinician solas antes de cada 
+// prueba; se deja el comando para no romper specs viejos.
+Cypress.Commands.add("limpiarAlertasDeEjemplo", () => {});
 
 
 Cypress.Commands.add("visitar", (url: string, options?: Partial<Cypress.VisitOptions>) => {
