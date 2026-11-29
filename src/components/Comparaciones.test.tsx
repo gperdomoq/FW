@@ -1,4 +1,4 @@
-import { getZonas } from "@/services/zonas";
+import { responderComoElBack } from "@/test-utils/api-mock";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Page from "@/app/[locale]/comparar/page";
@@ -20,10 +20,12 @@ beforeEach(() => {
   guardadas = [];
   global.fetch = jest.fn(async (input, init) => {
     const path = new URL(String(input)).pathname;
-    const lista = await getZonas();
+    // las zonas las atiende el back falso: pedirlas con getZonas() volvería a
+    // entrar por este mismo fetch
+    if (path === "/zonas") return responderComoElBack(input, init);
+    const lista = zones;
     let result: unknown = [];
-    if (path === "/zonas") result = lista;
-    else if (init?.method === "POST") {
+    if (init?.method === "POST") {
       const {tipo, ids} = JSON.parse(String(init.body));
       const contenido = tipo === "zonas" ? {tipo, zonas:lista.filter(z => ids.includes(Number(z.id)))} :
         {tipo, apartamentos:getApartamentos().slice(0,2), opiniones:[]};

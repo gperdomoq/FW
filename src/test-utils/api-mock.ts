@@ -11,10 +11,24 @@ import {
 import * as store from "@/lib/storage";
 import type { Zona } from "@/services/zonas";
 
-// El back manda ids numéricos y null donde el front usa undefined
+// Las zonas viven en localStorage, igual que los usuarios y las preferencias,
+// para que una prueba pueda sembrarlas y para que crear, editar y borrar se vean.
+const CLAVE_ZONAS = "convive:zonas";
+
+function leerZonasFalsas(): Zona[] {
+  const guardadas = window.localStorage.getItem(CLAVE_ZONAS);
+  return guardadas ? (JSON.parse(guardadas) as Zona[]) : [...zonasMock];
+}
+
+function guardarZonasFalsas(zonas: Zona[]): void {
+  window.localStorage.setItem(CLAVE_ZONAS, JSON.stringify(zonas));
+}
+
+// El back manda ids numéricos y null donde el front usa undefined.
+// Una prueba puede sembrar un id que no sea número: ahí se deja como viene.
 function aFormatoApi(zona: Zona) {
   return {
-    id: Number(zona.id),
+    id: Number.isNaN(Number(zona.id)) ? zona.id : Number(zona.id),
     nombre: zona.nombre,
     localidad: zona.localidad,
     estrato: zona.estrato,
@@ -47,7 +61,7 @@ function zonasFiltradas(params: URLSearchParams): Zona[] {
     minimos[nombreMinimo(param)] = params.get(param) ?? "";
   }
 
-  return filtrarZonas(zonasMock, {
+  return filtrarZonas(leerZonasFalsas(), {
     texto: (params.get("busqueda") ?? "").toLowerCase(),
     localidad: params.get("localidad") ?? "",
     estrato: params.get("estrato") ?? "",
@@ -635,6 +649,61 @@ function responderForo(url: URL, init?: RequestInit): Response {
   return respuesta({ message: `Ruta no simulada: ${url.pathname}` }, 404);
 }
 
+// R04. El back pide rol admin en crear, editar y borrar; aquí no se simula el
+// rol, porque eso lo prueban las e2e y la colección de Postman.
+function responderZonas(url: URL, init?: RequestInit): Response {
+  const metodo = init?.method ?? "GET";
+  const cuerpo = init?.body ? JSON.parse(String(init.body)) : {};
+  const id = url.pathname.split("/")[2]; // "/zonas/3" → "3"
+
+  const zonas = leerZonasFalsas();
+  const repetido = (nombre: string, exceptoId?: string) =>
+    zonas.some(
+      (z) => z.id !== exceptoId && z.nombre.trim().toLowerCase() === String(nombre).trim().toLowerCase(),
+    );
+
+  if (!id) {
+    if (metodo === "GET") {
+      return respuesta(zonasFiltradas(url.searchParams).map(aFormatoApi));
+    }
+    if (metodo === "POST") {
+      if (repetido(cuerpo.nombre)) {
+        return respuesta({ message: `Ya existe una zona con el nombre ${cuerpo.nombre}` }, 409);
+      }
+      const numericos = zonas.map((z) => Number(z.id)).filter((n) => !Number.isNaN(n));
+      const nueva: Zona = {
+        ...cuerpo,
+        id: String(Math.max(0, ...numericos) + 1),
+        puntaje: 0,
+        likes: 0,
+      };
+      guardarZonasFalsas([...zonas, nueva]);
+      return respuesta(aFormatoApi(nueva), 201);
+    }
+  }
+
+  const zona = zonas.find((z) => z.id === id);
+  if (!zona) return respuesta({ message: `La zona con id ${id} no existe` }, 404);
+
+  if (metodo === "GET") return respuesta(aFormatoApi(zona));
+
+  if (metodo === "PUT") {
+    if (repetido(cuerpo.nombre, id)) {
+      return respuesta({ message: `Ya existe una zona con el nombre ${cuerpo.nombre}` }, 409);
+    }
+    const guardada: Zona = { ...zona, ...cuerpo };
+    guardarZonasFalsas(zonas.map((z) => (z.id === id ? guardada : z)));
+    return respuesta(aFormatoApi(guardada));
+  }
+
+  if (metodo === "DELETE") {
+    guardarZonasFalsas(zonas.filter((z) => z.id !== id));
+    return respuesta(undefined, 204);
+  }
+
+  return respuesta({ message: `Ruta no simulada: ${url.pathname}` }, 404);
+}
+
 function mensajeApi(
   m: { id: string; role: "user" | "assistant"; text: string },
   creado: string,
@@ -751,15 +820,8 @@ export function responderComoElBack(entrada: RequestInfo | URL, init?: RequestIn
     return responderForo(url, init);
   }
 
-  if (url.pathname === "/zonas") {
-    return respuesta(zonasFiltradas(params).map(aFormatoApi));
-  }
-  if (url.pathname.startsWith("/zonas/")) {
-    const id = url.pathname.split("/")[2];
-    const zona = zonasMock.find((z) => z.id === id);
-    return zona
-      ? respuesta(aFormatoApi(zona))
-      : respuesta({ message: `La zona con id ${id} no existe` }, 404);
+  if (url.pathname === "/zonas" || url.pathname.startsWith("/zonas/")) {
+    return responderZonas(url, init);
   }
   if (url.pathname === "/mapa/zonas") {
     return respuesta(zonasDelMapa(params));

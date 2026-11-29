@@ -1,10 +1,9 @@
 // Búsqueda de zonas en el mapa (R07). El filtrado y la distancia los hace el
-// back en GET /mapa/zonas; aquí solo se arman los parámetros y se mapea
-// la respuesta al tipo Zona que usan las pantallas.
+// back en GET /mapa/zonas; aquí solo se arman los parámetros y se mapea.
 import { pedir, query } from "@/lib/api";
 import type { FiltroIndicador } from "@/lib/busquedaZonas";
 import type { Lugar } from "@/services/lugares";
-import type { Zona } from "@/services/zonas";
+import { aZona, type Zona, type ZonaApi } from "@/services/zonas";
 
 export type FiltrosMapa = {
   estrato: string;
@@ -16,55 +15,8 @@ export type FiltrosMapa = {
 
 export type ZonaConDistancia = Zona & { distanciaKm: number | null };
 
-// Lo que devuelve el back: ids numéricos y null donde el front usa undefined
-type ZonaMapaApi = {
-  id: number;
-  nombre: string;
-  localidad: string;
-  estrato: number;
-  precioPromedio: number;
-  descripcion: string;
-  lat: number | null;
-  lng: number | null;
-  imagen: string | null;
-  transporte: number | null;
-  contaminacion: number | null;
-  servicios: number | null;
-  distanciaUniversidad: number | null;
-  seguridad: number | null;
-  ocio: number | null;
-  actualizadoEn: string;
-  distanciaKm: number | null;
-};
-
-function sinNull<T>(valor: T | null): T | undefined {
-  return valor ?? undefined;
-}
-
-function mapearZona(z: ZonaMapaApi): ZonaConDistancia {
-  return {
-    id: String(z.id),
-    nombre: z.nombre,
-    localidad: z.localidad,
-    estrato: z.estrato,
-    precioPromedio: z.precioPromedio,
-    descripcion: z.descripcion,
-    // TODO: el back todavía no da el promedio de calificaciones ni los me gusta
-    puntaje: 0,
-    likes: 0,
-    lat: sinNull(z.lat),
-    lng: sinNull(z.lng),
-    imagen: sinNull(z.imagen),
-    transporte: sinNull(z.transporte),
-    contaminacion: sinNull(z.contaminacion),
-    servicios: sinNull(z.servicios),
-    distanciaUniversidad: sinNull(z.distanciaUniversidad),
-    seguridad: sinNull(z.seguridad),
-    ocio: sinNull(z.ocio),
-    actualizadoEn: z.actualizadoEn,
-    distanciaKm: z.distanciaKm,
-  };
-}
+// La misma zona de siempre, más la distancia al lugar elegido
+type ZonaMapaApi = ZonaApi & { distanciaKm: number | null };
 
 // "transporte" se manda como "minTransporte", igual que en la URL del back
 function paramMinimo(filtro: FiltroIndicador): string {
@@ -92,5 +44,5 @@ export async function buscarZonasMapa(
   }
 
   const zonas = await pedir<ZonaMapaApi[]>(`/mapa/zonas${query(params)}`);
-  return zonas.map(mapearZona);
+  return zonas.map((z) => ({ ...aZona(z), distanciaKm: z.distanciaKm }));
 }

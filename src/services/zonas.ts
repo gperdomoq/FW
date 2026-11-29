@@ -1,10 +1,6 @@
-import { zonasMock } from "@/data/zonas";
-
-const API_URL = "http://localhost:8080";
-// Mientras no haya back, las zonas se guardan en localStorage
-// (mismo enfoque que usuarios y apartamentos en lib/storage.ts).
-const USE_MOCK = true;
-const STORAGE_KEY = "convive:zonas";
+// Zonas (R04). Todo sale de la API: la lista y el detalle son públicos y
+// crear, editar y borrar piden el token de un administrador.
+import { ApiError, pedir } from "@/lib/api";
 
 export type Zona = {
   id: string;
@@ -30,123 +26,141 @@ export type Zona = {
 
 export type NuevaZona = Omit<Zona, "id" | "likes">;
 
-// ---------- mock en localStorage ----------
+// Lo que manda el back: ids numéricos y null en lo opcional
+export type ZonaApi = {
+  id: number;
+  nombre: string;
+  localidad: string;
+  estrato: number;
+  precioPromedio: number;
+  descripcion: string;
+  lat: number | null;
+  lng: number | null;
+  imagen: string | null;
+  transporte: number | null;
+  contaminacion: number | null;
+  servicios: number | null;
+  distanciaUniversidad: number | null;
+  seguridad: number | null;
+  ocio: number | null;
+  actualizadoEn: string;
+};
 
-function leerZonas(): Zona[] {
-  // en el servidor no existe localStorage: se usan los datos de ejemplo
-  // se devuelve una copia ([...]) para que al editar no se modifiquen los datos de ejemplo originales
-  if (typeof window === "undefined") return [...zonasMock];
-  const raw = window.localStorage.getItem(STORAGE_KEY);
-  return raw ? (JSON.parse(raw) as Zona[]) : [...zonasMock];
+function sinNull<T>(valor: T | null): T | undefined {
+  return valor ?? undefined;
 }
 
-function guardarZonas(zonas: Zona[]): void {
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(zonas));
+export function aZona(z: ZonaApi): Zona {
+  return {
+    id: String(z.id),
+    nombre: z.nombre,
+    localidad: z.localidad,
+    estrato: z.estrato,
+    precioPromedio: z.precioPromedio,
+    descripcion: z.descripcion,
+    // el back todavía no da el promedio de calificaciones ni los me gusta
+    puntaje: 0,
+    likes: 0,
+    lat: sinNull(z.lat),
+    lng: sinNull(z.lng),
+    imagen: sinNull(z.imagen),
+    transporte: sinNull(z.transporte),
+    contaminacion: sinNull(z.contaminacion),
+    servicios: sinNull(z.servicios),
+    distanciaUniversidad: sinNull(z.distanciaUniversidad),
+    seguridad: sinNull(z.seguridad),
+    ocio: sinNull(z.ocio),
+    actualizadoEn: z.actualizadoEn,
+  };
 }
 
-// true si otra zona (distinta a idActual) ya tiene ese nombre
-function nombreRepetido(zonas: Zona[], nombre: string, idActual?: string): boolean {
-  return zonas.some(
-    (z) => z.id !== idActual && z.nombre.trim().toLowerCase() === nombre.trim().toLowerCase(),
-  );
+// Los campos que acepta el back. Manda uno de más y responde 400,
+// porque el ValidationPipe rechaza lo que no está en el DTO.
+const CAMPOS = [
+  "nombre",
+  "localidad",
+  "estrato",
+  "precioPromedio",
+  "descripcion",
+  "lat",
+  "lng",
+  "imagen",
+  "transporte",
+  "contaminacion",
+  "servicios",
+  "distanciaUniversidad",
+  "seguridad",
+  "ocio",
+] as const;
+
+function cuerpo(zona: Partial<Zona>): Record<string, unknown> {
+  const datos: Record<string, unknown> = {};
+  for (const campo of CAMPOS) {
+    if (zona[campo] !== undefined) datos[campo] = zona[campo];
+  }
+  return datos;
 }
 
-// ---------- funciones que usan las páginas ----------
+// Traduce el error de la API a la llave que muestran los formularios
+function comoLlave(error: unknown): unknown {
+  if (error instanceof ApiError) {
+    if (error.status === 409) return new Error("nombreDuplicado");
+    if (error.status === 404) return new Error("noExiste");
+  }
+  return error;
+}
 
+// HU16: la lista es pública
 export async function getZonas(): Promise<Zona[]> {
-  if (USE_MOCK) return leerZonas();
-
-  const response = await fetch(`${API_URL}/zonas`, { cache: "no-store" });
-  if (!response.ok) {
-    throw new Error("No se pudieron cargar las zonas");
-  }
-  return response.json();
+  const zonas = await pedir<ZonaApi[]>("/zonas");
+  return zonas.map(aZona);
 }
 
+// HU16: el detalle. null si no existe, para que la página avise
 export async function getZona(id: string): Promise<Zona | null> {
-  if (USE_MOCK) return leerZonas().find((z) => z.id === id) ?? null;
-
-  const response = await fetch(`${API_URL}/zonas/${id}`, { cache: "no-store" });
-  if (response.status === 404) {
-    return null;
+  try {
+    return aZona(await pedir<ZonaApi>(`/zonas/${id}`));
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
   }
-  if (!response.ok) {
-    throw new Error("No se pudo cargar la zona");
-  }
-  return response.json();
 }
 
+// HU17: solo administradores
 export async function createZona(data: NuevaZona): Promise<Zona> {
-  if (USE_MOCK) {
-    const zonas = leerZonas();
-    if (nombreRepetido(zonas, data.nombre)) {
-      // el mensaje es una llave de traducción (errors.nombreDuplicado)
-      throw new Error("nombreDuplicado");
-    }
-    const zona: Zona = { ...data, id: String(Date.now()), likes: 0 };
-    guardarZonas([...zonas, zona]);
-    return zona;
+  try {
+    const creada = await pedir<ZonaApi>("/zonas", {
+      method: "POST",
+      body: JSON.stringify(cuerpo(data)),
+    });
+    return aZona(creada);
+  } catch (error) {
+    throw comoLlave(error);
   }
-
-  const response = await fetch(`${API_URL}/zonas`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
-  });
-  const json = await response.json();
-  if (!response.ok) {
-    throw new Error(json.message || "No se pudo crear la zona");
-  }
-  return json;
 }
 
+// HU18: el back reemplaza la zona completa, así que primero se lee
+// la que está guardada y encima van los cambios.
 export async function updateZona(id: string, cambios: Partial<NuevaZona>): Promise<Zona> {
-  if (USE_MOCK) {
-    const zonas = leerZonas();
-    const index = zonas.findIndex((z) => z.id === id);
-    if (index === -1) throw new Error("noExiste");
-    if (cambios.nombre && nombreRepetido(zonas, cambios.nombre, id)) {
-      throw new Error("nombreDuplicado");
-    }
-    zonas[index] = { ...zonas[index], ...cambios };
-    guardarZonas(zonas);
-    return zonas[index];
-  }
+  const actual = await getZona(id);
+  if (actual === null) throw new Error("noExiste");
 
-  const response = await fetch(`${API_URL}/zonas/${id}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(cambios),
-  });
-  const json = await response.json();
-  if (!response.ok) {
-    throw new Error(json.message || "No se pudo actualizar la zona");
+  try {
+    const guardada = await pedir<ZonaApi>(`/zonas/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(cuerpo({ ...actual, ...cambios })),
+    });
+    return aZona(guardada);
+  } catch (error) {
+    throw comoLlave(error);
   }
-  return json;
 }
 
+// HU19: solo administradores. El back responde 204
 export async function deleteZona(id: string): Promise<void> {
-  if (USE_MOCK) {
-    guardarZonas(leerZonas().filter((z) => z.id !== id));
-    return;
-  }
-
-  const response = await fetch(`${API_URL}/zonas/${id}`, { method: "DELETE" });
-  if (!response.ok) {
-    throw new Error("No se pudo eliminar la zona");
-  }
-}
-
-export async function likeZona(zonaId: string, userId: string): Promise<void> {
-  if (USE_MOCK) return;
-
-  const response = await fetch(`${API_URL}/zonas/${zonaId}/like`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ userId }),
-  });
-  if (!response.ok) {
-    const data = await response.json();
-    throw new Error(data.message || "No se pudo dar me gusta");
+  try {
+    await pedir<void>(`/zonas/${id}`, { method: "DELETE" });
+  } catch (error) {
+    throw comoLlave(error);
   }
 }

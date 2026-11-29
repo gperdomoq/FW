@@ -1,5 +1,5 @@
 import * as store from "@/lib/storage";
-import { getZonas } from "@/services/zonas";
+import { responderComoElBack } from "@/test-utils/api-mock";
 import { filtrarApartamentos } from "@/lib/vivienda";
 
 export function simularApiVivienda(usuario: () => string) {
@@ -10,7 +10,9 @@ export function simularApiVivienda(usuario: () => string) {
     const data = JSON.parse(String(init?.body ?? "{}"));
     const userId = usuario();
     let resultado: unknown;
-    if (recurso === "zonas") resultado = await getZonas();
+    // las zonas las atiende el back falso: pedirlas con getZonas() volvería a
+    // entrar por este mismo fetch y se quedaría dando vueltas
+    if (recurso === "zonas") return responderComoElBack(input, init);
     else if (recurso === "apartamentos" && id === "favoritos") resultado = [];
     else if (recurso === "apartamentos" && method === "GET") {
       const filtros = { texto:"", precio:"", habitaciones:"", area:"", ...Object.fromEntries(url.searchParams) };

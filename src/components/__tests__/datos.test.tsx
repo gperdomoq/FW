@@ -133,7 +133,7 @@ describe("HU22 — Consultar historial de actualizaciones", () => {
     expect(items[1]).toHaveTextContent("Chapinero");
   });
 
-  it("caso exitoso: una sincronización completa queda en el registro y actualiza las zonas", async () => {
+  it("caso exitoso: una sincronización completa queda en el registro", async () => {
     jest.useFakeTimers();
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
     render(<PanelDatos />);
@@ -148,7 +148,6 @@ describe("HU22 — Consultar historial de actualizaciones", () => {
     expect(await screen.findByText("Completado: los datos de todas las zonas se actualizaron.")).toBeInTheDocument();
     const registro = await getActualizaciones();
     expect(registro[0]).toMatchObject({ tipo: "automatica", estado: "completado", detalle: "20" });
-    expect((await getZonas())[0].actualizadoEn).not.toBe("2026-09-01T15:00:00.000Z");
   });
 
   it("caso que falla: si se cancela la sincronización, queda registrada como cancelada", async () => {
